@@ -30,8 +30,8 @@ pub struct HanziRecord {
 ```
 
 The alternative — a single "complete record" type that you either have or do not
-— was rejected because coverage genuinely differs per field (100% strokes, 98.9%
-decompositions, 99.3% structural class) and because a caller building a component
+— was rejected because coverage genuinely differs per field (100% strokes, 99.3%
+decompositions, 99.5% structural class) and because a caller building a component
 index needs decompositions for characters whose stroke counts it does not care
 about.
 
@@ -68,7 +68,7 @@ Six approaches were tried and five failed:
 | 3 | Single-unit if a leaf equals the character's radical | 木 still wrong: its leaves are 十 and 人, not 木. |
 | 4 | Single-unit if at most one leaf is a real character | 照, 花, 们, 他, 你, 休 all misclassified as single-unit. |
 | 5 | Radical-variant table plus a `seen` set | All composed characters correct, all single-unit characters wrong. |
-| 6 | **Residual strokes** | Correct for 469 characters; wrong for a handful (巴, 王). |
+| 6 | **Residual strokes** | Correct for 558 characters; wrong for a handful (巴, 王). |
 
 **The rule that works.** A character filed under its own radical with zero
 residual strokes is single-unit. This is not a heuristic about geometry, it is
@@ -87,11 +87,11 @@ the problem for itself instead of trusting a doc comment. It is also genuinely
 useful: a font tool that wants to know whether two components overlap wants the
 geometry, not the dictionary's opinion.
 
-**Known failures.** The residual rule is right about 469 characters and wrong
+**Known failures.** The residual rule is right about 558 characters and wrong
 about a handful where the decomposition happens to contain a real character: 巴
 (49.1, decomposes with 巳) and 王 (96.-1) come out as composed. There is no
 purely structural signal that separates these; distinguishing them needs a
-curated list. The alternative — curating a list of 469 single-unit characters and
+curated list. The alternative — curating a list of 558 single-unit characters and
 hard-coding it — would be more accurate and far less honest about where the
 answer comes from. The library documents the limitation instead.
 

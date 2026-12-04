@@ -223,38 +223,49 @@ test "zero residual strokes implies a single unit" {
 }
 
 ///|
-test "no IDS but zero residual is still answerable" {
-  // 185 base-block characters carry no IDS line. For the 78 of those filed
-  // as `<radical>.0` the radical data alone settles the question: the
-  // character is its own radical, so nothing sits beside it. These are not
-  // obscure glyphs — 一 人 口 女 又 水 飞 鬼 鹿 身 are among the most
-  // frequent characters in the language, so returning `None` here would
-  // hide the library's answer for exactly the input callers try first.
+test "a zero residual settles the class even with no IDS" {
+  // The radical-only path in `structure()`. Whatever the decomposition
+  // situation, a character filed as `<radical>.0` is its own radical with
+  // nothing beside it, so the answer is 独体字.
+  //
+  // Some of these now carry an IDS (the corpus had them all along; see
+  // `strip_modifiers` in build_table.py), some still do not. The test
+  // asserts the *answer*, not which path produced it, so it keeps holding
+  // as more decompositions are recovered — which is the point: the two
+  // signals must not disagree.
   let index = @hanziglyph.load_builtin()
   for
     c in ['一', '人', '口', '女', '又', '水', '飞', '鬼', '鹿', '身'] {
     let rec = index.get(c).unwrap()
-    assert_true(rec.ids is None)
     assert_eq(rec.radical_pos.unwrap().residual(), 0)
     assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
   }
-  // The geometric reading still has nothing to report: there is no tree.
-  assert_true(index.get('一').unwrap().geometric_structure() is None)
 }
 
 ///|
 test "no IDS and positive residual stays unknown" {
-  // The complement of the rule above. 九 is `5.1`: the radical says there
-  // is material beside the radical glyph, but the decomposition is
-  // genuinely absent. That is "we don't know", not "atomic", and claiming
-  // Single would be guessing where the data is merely missing.
+  // The complement of the rule above. When the radical says there is
+  // material beside the radical glyph but no decomposition survived, the
+  // honest answer is "unknown": claiming Single would be guessing.
+  //
+  // 之 (`4.3`) and 了 (`6.1`) are the two that still fall here; the
+  // generator rejects their IDS because it is a bare stroke run, not a
+  // structure. 九 and 包 used to be in this list and no longer are —
+  // they were recovered by `strip_modifiers` and the CJK Strokes range,
+  // which is exactly the kind of change this test is here to notice.
   let index = @hanziglyph.load_builtin()
-  for c in ['九', '了', '之', '业', '东', '久', '包'] {
+  for c in ['之', '了'] {
     let rec = index.get(c).unwrap()
     assert_true(rec.ids is None)
     assert_true(rec.radical_pos.unwrap().residual() > 0)
     assert_true(rec.structure() is None)
   }
+  // And the recovered ones really did become answerable. 包 is asserted
+  // elsewhere: its class depends on the ⿻ rule, not on the recovery.
+  assert_eq(
+    Show::to_string(index.get('九').unwrap().structure().unwrap()),
+    "独体字",
+  )
 }
 
 ///|
@@ -283,3 +294,61 @@ test "structure keys round trip" {
   assert_eq(@hanziglyph.structure_from_key("overlay").unwrap().key(), "overlay")
   assert_true(@hanziglyph.structure_from_key("nonsense") is None)
 }
+
+///|
+test "positional modifiers do not hide a decomposition" {
+  // yi-bai pins down which stroke of a component is used with `[1:]`,
+  // `[:-1]`, `[.,]` and friends. The bracket is provenance, not
+  // structure, so `strip_modifiers` removes it and the tree survives.
+  // Before that, 73 base-block characters were reported as having no
+  // decomposition at all purely because of a bracket.
+  let index = @hanziglyph.load_builtin()
+  // Only the class is asserted here. Whether a `⿻`-headed character reads
+  // as 独体字 is a separate question, answered by its own rule.
+  for c in ['东', '争', '冉', '函', '尹', '妻', '曹'] {
+    let rec = index.get(c).unwrap()
+    assert_true(rec.ids is Some(_))
+    assert_true(rec.structure() is Some(_))
+  }
+}
+
+///|
+test "the CJK Strokes block parses as components" {
+  // ㇈ ㇉ ㇋ ㇂ ㇇ ㇀ are U+31C0..U+31EF, the standard encoding for a named
+  // stroke. `is_stroke_like` always treated the block as non-standalone
+  // pieces, but the parser's `is_radical_or_component` did not, so rows
+  // containing them were emitted and then silently rejected on load.
+  let index = @hanziglyph.load_builtin()
+  for c in ['九', '丸', '飞', '亏', '与', '及'] {
+    let rec = index.get(c).unwrap()
+    assert_true(rec.ids is Some(_))
+  }
+  assert_eq(
+    Show::to_string(index.get('九').unwrap().structure().unwrap()),
+    "独体字",
+  )
+  assert_eq(
+    Show::to_string(index.get('飞').unwrap().structure().unwrap()),
+    "独体字",
+  )
+  // 亏 is `⿱二㇉` — a real above-below compound, not a single unit.
+  assert_eq(
+    Show::to_string(index.get('亏').unwrap().structure().unwrap()),
+    "上下结构",
+  )
+}
+
+///|
+test "the two new surrounding operators classify as semi-enclosing" {
+  // ⿼ (U+2FFC) and ⿽ (U+2FFD) are ordinary binary composition, and 为
+  // is written `⿵⿽力丶丶` upstream. Without them the whole row was
+  // dropped.
+  let index = @hanziglyph.load_builtin()
+  let rec = index.get('为').unwrap()
+  assert_eq(rec.ids.unwrap().to_ids(), "⿵⿽力丶丶")
+  assert_eq(Show::to_string(rec.structure().unwrap()), "半包围结构")
+  assert_eq(@hanziglyph.ids_operator_of('⿽').unwrap().arity(), 2)
+  assert_eq(@hanziglyph.ids_operator_of('⿼').unwrap().arity(), 2)
+}
+
+

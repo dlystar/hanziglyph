@@ -8,17 +8,49 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- `HanziRecord::structure()` now answers for the 80 base-block characters that
-  have no IDS line but a zero `kRSUnicode` residual. Those characters *are*
-  their radical, so the answer was never missing — only hidden behind a check
-  that required a decomposition first. The affected set is the highest-frequency
-  single-unit characters in the language (一 人 口 女 又 水 飞 鬼 鹿 身) plus
-  radical variants (扌 讠 辶 阝), where returning `None` hid the library's answer
-  for exactly the input a caller tries first. Structural coverage rises from
-  20,768 to 20,848 characters (99.3%). The 106 characters with a positive
-  residual and no decomposition still return `None` — there the radical says
-  a component exists and the decomposition truly is absent, so guessing
-  `Single` would be wrong.
+- `load_builtin()` now recovers 73 characters that had been losing their
+  decomposition without anyone noticing. The rows were in the upstream corpus
+  all along; `scripts/build_table.py` discarded them for three different
+  reasons, each of which was a bug rather than a policy:
+
+  - **`[...]` positional modifiers were treated as poison.** `东` is
+    `⿻[1:]亅⿱⿻𠃊一八`, where `[1:]` says "start at the first stroke of 亅".
+    That is provenance about which part of a component is used, not structure,
+    so it is now stripped (`strip_modifiers`) and the tree kept. 25 characters.
+  - **Two standard operators were missing.** `⿼` (U+2FFC, surround from right)
+    and `⿽` (U+2FFD, surround from lower right) are ordinary binary
+    composition. `为` is `⿵⿽力丶丶` upstream, so without them both 为 and 為
+    were dropped. `IdsOperator` gains `SurroundFromRight` and
+    `SurroundFromLowerRight`; both classify as 半包围结构.
+  - **The CJK Strokes block was rejected by the generator but accepted by the
+    parser.** `九` is `⿻丿㇈` and `飞` is `⿺㇈ⱳ丿丶`, using characters from
+    U+31C0–U+31EF. `is_stroke_like` already treated that block as non-
+    standalone pieces, and `is_radical_or_component` now does too.
+
+  IDS coverage rises from 20,768 to 20,841 characters (99.3%).
+
+- **A silent drop between the generator and the parser.** `sanitize` accepted
+  any code point in `0x20000..0x3FFFF` as an ideograph while `is_ideograph`
+  only accepts the real block ranges. yi-bai uses code points in that gap that
+  Unicode has never assigned (U+2CEA2, U+324DC, U+327C1) for components it
+  cannot name, so 39 rows were emitted and then rejected on load — and because
+  `record_of_row` maps a parse failure to a missing decomposition, the
+  characters looked like they had no data. Both sides now share one block
+  table, and the generator's count and the runtime's count agree exactly.
+
+- `is_radical_or_component` accepts U+31C0–U+31EF (CJK Strokes), matching
+  `is_stroke_like`.
+
+- `HanziRecord::structure()` now answers for characters with no decomposition
+  but a zero `kRSUnicode` residual. Those characters *are* their radical, so
+  the answer was never missing — only hidden behind a check that required a
+  decomposition first. Affects the highest-frequency single-unit characters
+  (一 人 口 女 又 水 飞 鬼 鹿 身) plus radical variants (扌 讠 辶 阝). The 97
+  characters with a positive residual and no decomposition still return
+  `None`: there the radical says a component exists and the decomposition
+  truly is absent, so guessing `Single` would be wrong. Structural coverage
+  rises to 20,895 characters (99.5%).
+
 - `cmd/main -- stats` reports `with structure` separately from
   `with decomposition`, so the two different coverage numbers cannot be
   confused.

@@ -75,7 +75,9 @@ pub fn classify(tree : IdsNode) -> Structure {
         | SurroundFromLeft
         | SurroundFromUpperLeft
         | SurroundFromUpperRight
-        | SurroundFromLowerLeft => SemiEnclosing
+        | SurroundFromLowerLeft
+        | SurroundFromRight
+        | SurroundFromLowerRight => SemiEnclosing
         Overlay => Overlay
       }
   }

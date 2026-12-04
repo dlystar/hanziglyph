@@ -127,6 +127,8 @@ pub enum IdsOperator {
   SurroundFromUpperRight
   SurroundFromLowerLeft
   Overlay
+  SurroundFromRight
+  SurroundFromLowerRight
 }
 pub fn IdsOperator::arity(Self) -> Int32
 pub fn IdsOperator::name_zh(Self) -> String

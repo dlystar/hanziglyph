@@ -69,6 +69,33 @@ def parse_unihan(path):
     return strokes, positions
 
 
+def strip_modifiers(sequence):
+    """Remove yi-bai's positional modifiers from an IDS sequence.
+
+    The source annotates an operand with `[...]` when the decomposition
+    wants to pin down *which* stroke of the component is used, or from
+    which direction it is joined:
+
+        ⿻[1:]亅⿱⿻𠃊一八    东   — take 亅 starting at stroke 1
+        ⿻[:-1]丨⿴⿻冂一一    冉   — take 丨 except the last stroke
+        ⿻[.,]丿⿻𡿨一        女   — direction flags, not positions
+        ⿻[.x]冂丿二一        (inside 身)
+        ⿻[2:]丨日            曱
+
+    None of this changes the *structural* relation, which is all this
+    library models: 东 is `⿻亅⿱⿻𠃊一八` whether or not you know the
+    vertical stroke is indexed from the first one. Dropping the bracket
+    keeps the tree and loses only provenance we have no field for.
+
+    This is not a licence to drop anything awkward. The brackets are a
+    closed, well-formed part of the syntax; the piece-only glyphs that
+    `sanitize` still rejects (〢, コ, ㇈) are a different problem and are
+    handled separately, because those appear as *operands* and cannot be
+    removed without changing the tree.
+    """
+    return re.sub(r"\[[^\]]*\]", "", sequence)
+
+
 def parse_ids(path):
     """Return {codepoint: ids_string}.
 
@@ -88,16 +115,46 @@ def parse_ids(path):
                 continue
             primary = parts[1].split(";")[0].strip()
             primary = re.sub(r"\([^)]*\)$", "", primary).strip()
+            primary = strip_modifiers(primary).strip()
             if not primary:
                 continue
             # `#(H)(.);{一}#(T)(t)` is the source's way of saying "the
             # structure of 一 is just 一, region-dependent". Anything
-            # containing `{` or `#` is a placeholder rather than a real
-            # decomposition, and is better reported as "unknown".
+            # containing `{` or `#` is a placeholder or a bare stroke
+            # run rather than a real decomposition, and is better
+            # reported as "unknown".
             if "{" in primary or "#" in primary:
                 continue
             out[ord(head)] = primary
     return out
+
+
+#: The CJK Unified Ideographs blocks, mirroring `is_ideograph` in `han.mbt`.
+#: Kept as an explicit list rather than one coarse `0x20000..0x3FFFF` range
+#: because the generator and the parser must agree exactly: a character the
+#: generator emits but the parser rejects disappears silently (see
+#: `record_of_row`), which is how 39 characters turned into phantom "no
+#: decomposition" rows during development.
+IDEOGRAPH_RANGES = (
+    (0x4E00, 0x9FFF),  # base block
+    (0x3400, 0x4DBF),  # Extension A
+    (0x20000, 0x2A6DF),  # Extension B
+    (0x2A700, 0x2B739),  # Extension C
+    (0x2B740, 0x2B81D),  # Extension D
+    (0x2B820, 0x2CEA1),  # Extension E
+    (0x2CEB0, 0x2EBE0),  # Extension F
+    (0x2EBF0, 0x2EE5D),  # Extension I
+    (0x30000, 0x3134A),  # Extension G
+    (0x31350, 0x323AF),  # Extension H
+    (0xF900, 0xFAFF),  # compatibility ideographs
+)
+
+
+def is_ideograph(code):
+    for lo, hi in IDEOGRAPH_RANGES:
+        if lo <= code <= hi:
+            return True
+    return False
 
 
 def sanitize(ids_string):
@@ -108,20 +165,33 @@ def sanitize(ids_string):
     components). Those are legitimate in the source but the library
     cannot claim to understand them, so they are dropped rather than
     smuggled in and later rejected at parse time.
+
+    Three ranges deserve a note because they were previously handled
+    wrongly:
+
+      * U+2FFC–U+2FFD are `⿼` (surround from right) and `⿽` (surround
+        from lower right) — ordinary binary composition operators, not
+        exotic ones. 为 is written `⿵⿽力丶丶` upstream, so omitting them
+        cost 为 and every character that nests one of them.
+      * U+31C0–U+31EF is the CJK Strokes block: the *standard* way to
+        write a named stroke. `ids.mbt`'s `is_stroke_like` already treats
+        the whole block as non-standalone pieces, so leaving it out here
+        meant the runtime accepted data the generator refused to emit.
+      * Ideographs are matched against the exact block list above rather
+        than a broad `0x20000..0x3FFFF`. yi-bai uses code points in that
+        broad range that Unicode has never assigned (U+2CEA2, U+324DC,
+        U+327C1) to stand in for components it cannot name; they are not
+        characters, and emitting them produced rows the parser dropped.
     """
     for ch in ids_string:
-        if ch in "\u2ff0\u2ff1\u2ff2\u2ff3\u2ff4\u2ff5\u2ff6\u2ff7\u2ff8\u2ff9\u2ffa\u2ffb":
+        if ch in "\u2ff0\u2ff1\u2ff2\u2ff3\u2ff4\u2ff5\u2ff6\u2ff7\u2ff8\u2ff9\u2ffa\u2ffb\u2ffc\u2ffd":
             continue
         code = ord(ch)
-        if 0x4E00 <= code <= 0x9FFF:
-            continue
-        if 0x3400 <= code <= 0x4DBF:
-            continue
-        if 0x20000 <= code <= 0x3FFFF:
+        if is_ideograph(code):
             continue
         if 0x2E80 <= code <= 0x2FDF:
             continue
-        if 0xF900 <= code <= 0xFAFF:
+        if 0x31C0 <= code <= 0x31EF:
             continue
         return None
     return ids_string

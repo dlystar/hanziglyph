@@ -86,18 +86,51 @@ the repo and worth it for a fresh clone that builds with no network access.
 | Characters in table | 20,992 (all of U+4E00–U+9FFF) |
 | With stroke count | 20,992 (100%) |
 | With radical position | 20,992 (100%) |
-| With IDS decomposition | 20,807 (99.1%) |
-| With IDS passing the sanity check | 20,768 (98.9%) |
-| With a structural class from `structure()` | 20,848 (99.3%) |
+| With IDS decomposition | 20,841 (99.3%) |
+| With IDS passing the sanity check | 20,807 (99.1%) |
+| With a structural class from `structure()` | 20,895 (99.5%) |
 
-The structural count exceeds the IDS count because 80 characters have no
+The structural count exceeds the IDS count because 54 characters have no
 decomposition but are still answerable: their `kRSUnicode` residual is zero,
-which means the character *is* its radical and therefore atomic. Those are the
-highest-frequency single-unit characters — 一 人 口 女 又 水 飞 鬼 鹿 身 — where
-the IDS corpus has no line. The remaining 144 characters with no IDS return
-`None`: 106 have a positive residual (九 了 之 包 业 东), so the radical says
-there is material beside it and the decomposition is genuinely missing;
-the rest have no radical data at all.
+which means the character *is* its radical and therefore atomic. The remaining
+97 characters with no IDS return `None` — they have a positive residual (丑 业
+严 临 久 之 乌 乐 侯 典 兼 南 度 或 薛 隋), so the radical says there is material
+beside it and the decomposition is genuinely absent.
+
+### What the generator used to throw away
+
+The IDS count went from 20,768 to 20,841 without touching the upstream source.
+All 73 recovered characters were in `ids_lv2.txt` the whole time; three filters
+discarded them:
+
+1. **`{` / `#` placeholders.** `人` is `#(-丿乀)` and `末` is `{末}⿻𰀁人`. The
+   first is a bare stroke run with no structure, the second a self-reference
+   prefix. Both are correctly dropped — the residual-stroke rule already
+   answers 独体字 for them.
+
+2. **`[...]` positional modifiers.** `东` is `⿻[1:]亅⿱⿻𠃊一八`, where `[1:]`
+   means "take 亅 from its first stroke". The bracket is provenance about which
+   part of a component is used, not structure, so `strip_modifiers` removes it
+   and the tree survives. This alone recovered 25 characters.
+
+3. **A too-narrow alphabet.** Two kinds of legitimate character were missing:
+   - `⿼` (U+2FFC) and `⿽` (U+2FFD), standard binary composition operators.
+     `为` is written `⿵⿽力丶丶`, so both 为 and 為 were lost.
+   - U+31C0–U+31EF, the CJK Strokes block. `九` is `⿻丿㇈` and `飞` is
+     `⿺㇈⿱丿丶`. `is_stroke_like` already treated this block as non-standalone
+     pieces; `sanitize` disagreed.
+
+### The silent-drop bug this uncovered
+
+`sanitize` used to accept any code point in `0x20000..0x3FFFF` as an ideograph,
+while `is_ideograph` only accepts the actual block ranges. yi-bai uses code
+points in that broad gap that Unicode has never assigned — U+2CEA2, U+324DC,
+U+327C1 — as stand-ins for components it cannot name. The generator therefore
+emitted 39 rows the parser then rejected, and because `record_of_row` turns a
+parse failure into a missing decomposition, those characters simply appeared
+to have no data. Both sides now share one block table, so the generator's
+"with IDS" count and the runtime's `with decomposition` count are identical by
+construction, not by coincidence.
 
 Characters outside the base block are recognised by `is_ideograph` (extensions
 A–I, compatibility ideographs) and accepted by `load_rows`, but are not baked

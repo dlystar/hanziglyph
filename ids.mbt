@@ -1,14 +1,19 @@
 // Ideographic Description Sequences (IDS).
 //
 // An IDS is Unicode's way of writing down how a hanzi is built out of
-// smaller hanzi. There are twelve description characters, each naming a
-// *spatial relation* rather than a semantic one:
+// smaller hanzi. There are fourteen binary/ternary description characters,
+// each naming a *spatial relation* rather than a semantic one:
 //
-//     左右  ⿰  ⿱  ⿲  ⿳  ⿴  ⿵  ⿶  ⿷  ⿸  ⿹  ⿺  ⿻
+//     左右  ⿰  ⿱  ⿲  ⿳  ⿴  ⿵  ⿶  ⿷  ⿸  ⿹  ⿺  ⿻  ⿼  ⿽
 //     left-right, above-below, left-middle-right, above-middle-below,
 //     full surround, surround-from-above, surround-from-below,
 //     surround-from-left, surround-from-upper-left, surround-from-upper-right,
-//     surround-from-lower-left, overlay
+//     surround-from-lower-left, overlay, surround-from-right,
+//     surround-from-lower-right
+//
+// U+2FFE (horizontal reflection) and U+2FFF (rotation) are deliberately
+// absent: they are unary transforms with no second operand, so they do not
+// fit an operator whose defining property is its `arity()`.
 //
 // So 好 is `⿰女子` — "left 女, right 子". Nesting is allowed and is the
 // whole point: 照 is `⿱昭灬`, and 昭 is itself `⿰日召`, so the full tree
@@ -22,7 +27,7 @@
 // know when their data is wrong.
 
 ///|
-/// The twelve Unicode ideographic description characters, as a closed enum.
+/// The fourteen Unicode ideographic description characters, as a closed enum.
 ///
 /// Modelling them as an enum rather than raw `Char` lets the compiler
 /// exhaustively check every place that has to handle "some spatial
@@ -42,6 +47,8 @@ pub enum IdsOperator {
   SurroundFromUpperRight // ⿹
   SurroundFromLowerLeft // ⿺
   Overlay // ⿻
+  SurroundFromRight // ⿼
+  SurroundFromLowerRight // ⿽
 }
 
 ///|
@@ -59,6 +66,8 @@ pub impl Show for IdsOperator with fn to_string(self : IdsOperator) -> String {
     SurroundFromUpperRight => "⿹"
     SurroundFromLowerLeft => "⿺"
     Overlay => "⿻"
+    SurroundFromRight => "⿼"
+    SurroundFromLowerRight => "⿽"
   }
 }
 
@@ -89,6 +98,8 @@ pub fn IdsOperator::name_zh(self : IdsOperator) -> String {
     SurroundFromUpperRight => "右上包围结构"
     SurroundFromLowerLeft => "左下包围结构"
     Overlay => "重叠结构"
+    SurroundFromRight => "右包围结构"
+    SurroundFromLowerRight => "右下包围结构"
   }
 }
 
@@ -108,16 +119,28 @@ pub fn ids_operator_of(c : Char) -> IdsOperator? {
     '⿹' => Some(SurroundFromUpperRight)
     '⿺' => Some(SurroundFromLowerLeft)
     '⿻' => Some(Overlay)
+    '⿼' => Some(SurroundFromRight)
+    '⿽' => Some(SurroundFromLowerRight)
     _ => None
   }
 }
 
 ///|
-/// Whether `c` is one of the twelve description characters.
+/// Whether `c` is one of the fourteen description characters.
 ///
-/// Worth knowing: these live at U+2FF0..U+2FFB, *below* U+3400, so they
+/// Worth knowing: these live at U+2FF0..U+2FFD, *below* U+3400, so they
 /// are not themselves ideographs. A parser that only validates "is a
 /// hanzi" would silently drop them.
+///
+/// The set stopped at U+2FFB for a long time, which quietly cost real
+/// characters: 为 is written `⿵⿽力丶丶` upstream, and an unrecognised ⿽
+/// meant the whole decomposition was discarded. U+2FFC and U+2FFD were
+/// added to Unicode 4.1 alongside the reflection and rotation characters,
+/// and both appear as the *outer* operator of characters in the base
+/// block, so they belong here. U+2FFE (horizontal reflection) and U+2FFF
+/// (rotation) are deliberately excluded: they are unary transforms, not
+/// binary compositions, so they have no place in an `arity()`-annotated
+/// enum.
 pub fn is_ids_operator(c : Char) -> Bool {
   ids_operator_of(c) is Some(_)
 }
@@ -222,9 +245,23 @@ fn parse_at(chars : Array[Char], pos : Ref[Int32]) -> IdsNode raise HanziError {
 pub fn is_radical_or_component(c : Char) -> Bool {
   let n = c.to_int()
   // Kangxi Radicals
-  (n >= 0x2E80 && n <= 0x2EFF) ||
+  if n >= 0x2E80 && n <= 0x2EFF {
+    return true
+  }
   // CJK Radicals Supplement
-  (n >= 0x2F00 && n <= 0x2FDF) ||
+  if n >= 0x2F00 && n <= 0x2FDF {
+    return true
+  }
+  // CJK Strokes. These are the standard encoding for a named stroke, and
+  // the IDS corpus uses them as leaves constantly: 九 is `⿻丿㇈`, 及 is
+  // `⿻㇋人`, 亏 is `⿱二㇉`. `is_stroke_like` in structure.mbt has always
+  // treated this whole block as non-standalone pieces, so refusing them
+  // here meant the generator emitted data the parser then refused to
+  // load — silently, because `record_of_row` turns a parse failure into
+  // a missing decomposition.
+  if n >= 0x31C0 && n <= 0x31EF {
+    return true
+  }
   // Ideographic Description Characters are handled separately, but
   // including them here would let a malformed tree swallow them.
   false

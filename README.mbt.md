@@ -97,13 +97,13 @@ Distribution over the shipped table:
 Requires the MoonBit toolchain (`moon version` should print 0.1.20261126 or newer).
 
 ```sh
-moon add edseldeng/hanziglyph
+moon add dlystar/hanziglyph
 ```
 
 Then declare the import in your package's `moon.pkg`:
 
 ```
-import { "edseldeng/hanziglyph" @hg }
+import { "dlystar/hanziglyph" @hg }
 ```
 
 No data download, no build step. The table is compiled in — see [Data](#data) for what

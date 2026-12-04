@@ -1,5 +1,5 @@
 import {
-  "edseldeng/hanziglyph" @hg,
+  "dlystar/hanziglyph" @hg,
   "moonbitlang/core/env",
 }
 

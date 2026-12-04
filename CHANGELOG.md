@@ -88,4 +88,4 @@ decomposition, plus the 214 Kangxi radicals as a table.
   96.-1) are reported as composed.
 - No stroke order and no glyph geometry. This is morphology, not rendering.
 
-[0.1.0]: https://github.com/edseldeng/hanziglyph/releases/tag/v0.1.0
+[0.1.0]: https://github.com/dlystar/hanziglyph/releases/tag/v0.1.0

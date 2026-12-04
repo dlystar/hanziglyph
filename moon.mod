@@ -1,13 +1,13 @@
 // HanziGlyph — a Hanzi (CJK ideograph) morphology engine for MoonBit.
 // https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html
 
-name = "edseldeng/hanziglyph"
+name = "dlystar/hanziglyph"
 
 version = "0.1.0"
 
 readme = "README.mbt.md"
 
-repository = "https://github.com/edseldeng/hanziglyph"
+repository = "https://github.com/dlystar/hanziglyph"
 
 license = "Apache-2.0"
 

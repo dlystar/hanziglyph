@@ -1,8 +1,7 @@
 # HanziGlyph
 
-**A Hanzi morphology engine for MoonBit.** Strokes, radicals, IDS decomposition,
-structural classification and component lookup — over the full 20,992-character
-CJK Unified Ideographs block, compiled into the binary, no network at runtime.
+**面向 MoonBit 的汉字字形引擎。** 笔画、部首、IDS 部件拆分、结构分类、部件检索 ——
+覆盖 CJK 统一表意文字基本区全部 20,992 个字符，数据编译进产物，运行时不联网。
 
 ```moonbit nocheck
 let index = @hg.load_builtin()
@@ -24,64 +23,57 @@ components  : 女, 子
 
 ---
 
-## The problem
+## 要解决的问题
 
-Hanzi are not opaque pictures. They are built from a small set of strokes, arranged
-into components, arranged into characters, in one of a handful of ways. Every serious
-Chinese-language tool depends on that structure being available as data:
+汉字不是不可拆的图画。它由少量笔画构成部件，部件再按有限的几种方式组合成字。
+凡是认真做中文的工具，都依赖这套结构能作为**数据**被取用：
 
-- a dictionary that groups characters by radical and stroke count;
-- a handwriting trainer that drills components instead of whole glyphs;
-- a font tool that checks whether a new glyph respects its character's composition;
-- a search box that answers "show me every character with 口 on the left";
-- a teaching app that explains *why* 想 is 相 above 心.
+- 按部首和笔画数归类的字典；
+- 分词、检索里判断两个字是否共享部件；
+- 练字 App，按部件反复练，而不是整字死记；
+- 字体工具，检查新字形是否遵守该字的构形；
+- 搜索框："给我所有左边是 口 的字"；
+- 教学应用，解释 想 为什么是"相上心下"。
 
-None of that needs a font, a renderer, or an image. It needs four numbers and a tree
-per character. That data exists — Unicode's Unihan database and the IDS decomposition
-corpus — but it exists as tab-separated text files meant for Unicode's own tooling, not
-as a library. Every project that wants morphology re-implements the parsing,
-re-discovers the edge cases, and re-derives the radical-to-stroke-count table.
+这些都不需要字体、不需要渲染器、不需要图片。每个字只需要四个数字和一棵树。
+这些数据其实存在 —— Unicode 的 Unihan 数据库和 IDS 拆分语料 —— 但它以制表符分隔的
+文本文件形式存在，面向的是 Unicode 自己的工具链，不是给应用当库用的。于是每个想做
+汉字结构的项目都要重新实现解析、重新踩一遍边界情况、重新推导部首笔画数表。
 
-HanziGlyph is that library, for MoonBit. It ships the parsing, the 214-radical table,
-a strict IDS parser, a structural classifier and four indexes — and the data,
-compiled in.
+HanziGlyph 就是这个库，用于 MoonBit。它把解析器、214 部首表、严格的 IDS 解析、
+结构分类器和四个索引都做好，数据也编译在内。
 
-### Why MoonBit
+### 为什么选 MoonBit
 
-MoonBit compiles to wasm, js and native from one source, has predictable performance,
-and its package registry is young enough that core data libraries are still missing.
-Hanzi morphology is a good fit for the language: the work is tree walking and table
-lookup, the data is a few hundred kilobytes, and the natural deployment target is a
-browser — which is where Chinese language tools increasingly live.
+MoonBit 一份源码可编译到 wasm、js 和 native，性能可预期，而它的包注册表还年轻，
+核心数据类库仍在空缺。汉字字形很适合这个语言：主要工作是走树和查表，数据量只有几百
+KB，而天然的部署目标是浏览器 —— 中文语言工具越来越多地长在那里。
 
 ---
 
-## What it does
+## 能力一览
 
-| Capability | API |
+| 能力 | API |
 | --- | --- |
-| Character validation (incl. extensions A–I) | `is_ideograph(Char)` |
-| Total strokes | `HanziRecord::stroke_total()` |
-| Radical number, glyph, residual strokes | `HanziRecord::radical()`, `Radical::number/char` |
-| The 214 Kangxi radicals as a table | `all_radicals()`, `radical_char(n)` |
-| IDS parse, re-serialise, depth, leaves | `parse_ids(String)`, `IdsNode::to_ids/depth/leaves` |
-| Structural classification (8 classes) | `HanziRecord::structure()`, `classify(IdsNode)` |
-| Index by radical / strokes / component / structure | `HanziIndex::by_radical/by_stroke_count/containing/by_structure` |
+| 字符校验（含扩展区 A–I） | `is_ideograph(Char)` |
+| 总笔画数 | `HanziRecord::stroke_total()` |
+| 部首序号、字形、剩余笔画 | `HanziRecord::radical()`、`Radical::number/char` |
+| 214 康熙部首表 | `all_radicals()`、`radical_char(n)` |
+| IDS 解析、回写、深度、叶节点 | `parse_ids(String)`、`IdsNode::to_ids/depth/leaves` |
+| 结构分类（8 类） | `HanziRecord::structure()`、`classify(IdsNode)` |
+| 按部首 / 笔画 / 部件 / 结构建索引 | `HanziIndex::by_radical/by_stroke_count/containing/by_structure` |
 
-### Structural classification
+### 结构分类
 
-The classifier answers "how is this character laid out?". The interesting half of the
-work is *distinguishing single-unit characters from composed ones* — the geometric IDS
-tree alone gets it wrong, because the decomposition corpus happily splits a single-unit
-character into stroke-like fragments (`木` → `⿻十人`).
+分类器回答"这个字是怎么摆的"。真正难的一半是**区分独体字和合体字** —— 只看 IDS 的几何
+树会判错，因为拆分语料很乐意把一个独体字切成笔画状的碎片（`木` → `⿻十人`）。
 
-The library resolves this the way a lexicographer does: a character whose residual
-stroke count is zero is single-unit, regardless of what its IDS says. That signal lives
-in `RadicalPosition`, and it is why `木`, `日`, `火`, `心` and `土` classify correctly
-while `相`, `花`, `们` and `照` do not get mistaken for single units. Characters whose
-leaves are all bare strokes (`也`, `山`) are caught by a separate rule.
+本库用和字典编纂者一样的方式解决：剩余笔画数为零的字就是独体字，不管它的 IDS 写了什么。
+这个信号存在 `RadicalPosition` 里，也正是它让 `木`、`日`、`火`、`心`、`土` 能被正确分类，
+而 `相`、`花`、`们`、`照` 不会被误当成独体。叶子全是孤立笔画的字（`也`、`山`）由另一条
+规则兜住。
 
-Distribution over the shipped table:
+内置数据的分布：
 
 ```
 独体字            469      半包围结构       1450
@@ -92,36 +84,35 @@ Distribution over the shipped table:
 
 ---
 
-## Install
+## 安装
 
-Requires the MoonBit toolchain (`moon version` should print 0.1.20261126 or newer).
+需要 MoonBit 工具链（`moon version` 应显示 0.1.20261126 或更新）。
 
 ```sh
 moon add dlystar/hanziglyph
 ```
 
-Then declare the import in your package's `moon.pkg`:
+然后在你的包的 `moon.pkg` 里声明 import：
 
 ```
 import { "dlystar/hanziglyph" @hg }
 ```
 
-No data download, no build step. The table is compiled in — see [Data](#data) for what
-that costs and why.
+不用下载数据，没有构建步骤。表是编译进来的 —— 代价和原因见 [数据](#数据)。
 
-**Supported targets:** `wasm`, `js`, `native`. The library itself has no I/O; the
-bundled CLI uses `moonbitlang/x/sys` for arguments.
+**支持的目标：** `wasm`、`js`、`native`。库本身不做任何 I/O；自带的 CLI 用
+`moonbitlang/x/sys` 取命令行参数。
 
 ---
 
-## Quick start
+## 快速开始
 
 ```moonbit nocheck
 ///|
 fn main {
   let index = @hg.load_builtin()
 
-  // Look a character up.
+  // 查一个字。
   match index.get('照') {
     Some(rec) => {
       println(rec.han.code_label()) // U+7167
@@ -129,62 +120,59 @@ fn main {
       println(rec.structure().unwrap()) // AboveBelow
       println(rec.ids.unwrap().to_ids()) // ⿱昭灬
     }
-    None => println("not in the table")
+    None => println("表里没有这个字")
   }
 
-  // Or the other direction: everything built from 口.
+  // 反过来查：所有由 口 组成的字。
   let with_kou = index.containing('口')
   println(with_kou.length()) // 746
 }
 ```
 
-Parsing IDS you already have as a string:
+解析已有的 IDS 字符串：
 
 ```moonbit nocheck
 match @hg.parse_ids("⿰女子") {
   Ok(tree) => {
     println(tree.depth())        // 1
     println(tree.leaves())       // [女, 子]
-    println(tree.to_ids())       // ⿰女子  (round-trips)
+    println(tree.to_ids())       // ⿰女子  （可原样回写）
   }
   Err(e) => println(e)           // MalformedIds("...")
 }
 ```
 
-Parsing is strict: it rejects empty strings, trailing operands, missing operands, and
-operators with the wrong arity (`⿲` and `⿳` take three, the rest take two). A malformed
-decomposition is a bug in your data, and the parser says so rather than guessing.
+解析是严格的：空串、多余的尾随操作数、缺少操作数、以及元数不对的操作符（`⿲` 和 `⿳`
+要三个，其余两个）都会报错。拆分歧义属于数据本身的 bug，解析器选择明确报错而不是猜。
 
 ---
 
 ## API
 
-### Records and the index
+### 记录与索引
 
 ```moonbit nocheck
 ///|
 pub struct HanziRecord {
-  han : Han // the character
-  strokes : StrokeCount? // total strokes
-  radical_pos : RadicalPosition? // radical number + residual strokes
-  ids : IdsNode? // decomposition tree
+  han : Han // 字符
+  strokes : StrokeCount? // 总笔画数
+  radical_pos : RadicalPosition? // 部首序号 + 剩余笔画
+  ids : IdsNode? // 拆分树
 }
 ```
 
-Four independent optional fields. A character can have strokes without a decomposition,
-or a radical without strokes; the API never substitutes a placeholder, so "unknown" stays
-distinguishable from "zero".
+四个互相独立的可选字段。一个字可以有笔画而没有拆分，也可以有部首而没有笔画；API 从不
+用占位值填补，所以"未知"和"零"始终可区分。
 
 ```moonbit nocheck
 HanziRecord::stroke_total() -> Int?
 HanziRecord::radical() -> Radical?
-HanziRecord::structure() -> Structure?            // lexicographic: respects single-unit
-HanziRecord::geometric_structure() -> Structure?  // pure IDS geometry, no semantics
+HanziRecord::structure() -> Structure?            // 字典型：考虑独体字
+HanziRecord::geometric_structure() -> Structure?  // 纯 IDS 几何，不含语义
 ```
 
-Two classifiers are exposed deliberately. `structure()` is the one you want;
-`geometric_structure()` exists because the difference between them *is* the single-unit
-problem, and callers comparing the two can see it for themselves.
+故意暴露两个分类器。你要用的是 `structure()`；`geometric_structure()` 存在的理由是
+二者的差别**就是**独体字问题本身，调用方对照两者就能亲眼看到它。
 
 ```moonbit nocheck
 HanziIndex::get(Char) -> HanziRecord?
@@ -198,13 +186,13 @@ HanziIndex::upsert(HanziRecord) -> Unit
 HanziIndex::len() -> Int
 ```
 
-The four side indexes are built lazily on first query and invalidated by `upsert`, so
-loading plus a single lookup never pays for indexes you do not use.
+四个侧索引在首次查询时惰性构建，`upsert` 会使其失效，因此"加载 + 查一次"不会为用不到
+的索引付出代价。
 
-### Radicals and strokes
+### 部首与笔画
 
 ```moonbit nocheck
-Radical::from_number(38)          // Radical, raises on out-of-range
+Radical::from_number(38)          // Radical，越界时抛出
 Radical::number() -> Int
 Radical::char() -> Char           // 女
 radical_char(38) -> Char
@@ -213,92 +201,88 @@ radical_of_glyph('女') -> Radical?
 all_radicals() -> Array[(Radical, Char, Int)]
 ```
 
-`radical_stroke_count` is authoritative data, not a formula. The 214-radical table has
-genuine irregularities — 禸 (114) is 4 strokes, 龠 (214) is 17 — so deriving them would
-be wrong.
+`radical_stroke_count` 是权威数据，不是公式。214 部首表里有真实的例外 —— 禸（114）是
+4 画，龠（214）是 17 画 —— 用公式推会出错。
 
-`RadicalPosition::implied_total()` returns residual + radical strokes, a useful
-cross-check against `kTotalStrokes` and sometimes the only stroke count available.
+`RadicalPosition::implied_total()` 返回"剩余笔画 + 部首笔画"，可用来和 `kTotalStrokes`
+相互校验，有时也是唯一能拿到的笔画数。
 
-### Decomposition trees
+### 拆分树
 
 ```moonbit nocheck
 pub enum IdsNode {
-  Leaf(Han)                        // a character used as a component
-  Component(Char)                  // a non-character component (radical form, stroke)
+  Leaf(Han)                        // 作为部件使用的字
+  Component(Char)                  // 非字的部件（部首变体、笔画）
   Branch(IdsOperator, Array[IdsNode])
 }
 
-IdsNode::leaves() -> Array[Char]          // deduplicated, first-seen order
-IdsNode::leaf_occurrences(Char) -> Int    // counts repeats: 品 has 3 × 口
+IdsNode::leaves() -> Array[Char]          // 去重，按首次出现顺序
+IdsNode::leaf_occurrences(Char) -> Int    // 计重复次数：品 有 3 个 口
 IdsNode::depth() -> Int
 IdsNode::to_ids() -> String
 IdsNode::children() -> Array[IdsNode]
 IdsNode::operator() -> IdsOperator?
 ```
 
-`Leaf` and `Component` are separate constructors because they mean different things to a
-consumer: a `Leaf` is a character you can recurse into, a `Component` is a shape (氵, 亻,
-丿) you cannot.
+`Leaf` 和 `Component` 是两个构造子，因为对使用者来说含义不同：`Leaf` 是可以继续递归
+往上查的字，`Component` 是一个不能查的形体（氵、亻、丿）。
 
-All twelve IDS operators (U+2FF0–U+2FFB) are represented, with `arity()` and a Chinese
-`name_zh()` (左右, 上下, 包围…).
+12 个 IDS 操作符（U+2FF0–U+2FFB）全部支持，带 `arity()` 和中文 `name_zh()`
+（左右、上下、包围…）。
 
-### Loading
+### 加载
 
 ```moonbit nocheck
-load_builtin() -> HanziIndex              // the 20,992-character table
-load_rows(Array[String]) -> HanziIndex    // parse your own rows
+load_builtin() -> HanziIndex              // 20,992 字的内置表
+load_rows(Array[String]) -> HanziIndex    // 解析你自己准备的行
 builtin_row_count() -> Int
 ```
 
-`load_rows` takes the same tab-separated format the generator emits, so you can extend
-the table with characters from the extension blocks without forking the library.
+`load_rows` 接受的格式与生成器输出一致（制表符分隔），所以你可以用扩展区的字符扩充
+表，而不必 fork 这个库。
 
-### Errors
+### 错误
 
 ```moonbit nocheck
 ///|
 pub suberror HanziError {
   NotAnIdeograph(Char)
-  MissingStrokeCount(Char)
-  MissingRadical(Char)
+  InvalidStrokeCount(Char)
   MalformedIds(String)
   InvalidRadicalNumber(Int32)
 }
 ```
 
-Constructors carry the offending value; every variant has a `Show` impl that formats a
-sentence a user can read.
+每个构造子都携带出错的值；每个变体都有 `Show` 实现，输出一句人能读的说明。
 
 ---
 
-## Examples
+## 示例
 
-Two runnable examples, both exercised by CI:
+两个可运行示例，CI 都会跑：
 
 ```sh
-# Everything a dictionary entry would print, per character.
+# 字典条目该打印的东西，逐字输出。
 moon run examples/dict-card --target native -- 照 好 木
 
-# Component → characters, grouped by how often the component repeats.
+# 部件 → 汉字，按部件重复次数分组。
 moon run examples/component-search --target native -- 口
 ```
 
-The CLI is the same library with a command surface:
+CLI 就是同一个库加了一层命令界面：
 
 ```sh
-moon run cmd/main -- info 好          # one character, all fields
-moon run cmd/main -- decompose 想     # tree view with structure name
-moon run cmd/main -- radical 38       # the 476 characters under radical 女
-moon run cmd/main -- contains 女      # 480 characters using 女 as a component
-moon run cmd/main -- strokes 4        # the 203 four-stroke characters
+moon run cmd/main -- info 好          # 单字，全部字段
+moon run cmd/main -- decompose 想     # 树形视图，带结构名
+moon run cmd/main -- radical 38       # 女 部的 476 个字
+moon run cmd/main -- contains 女      # 把 女 当部件用的 480 个字
+moon run cmd/main -- strokes 4        # 203 个四画字
 moon run cmd/main -- structure left-right
-moon run cmd/main -- radicals         # the 214-radical table
-moon run cmd/main -- stats            # coverage and class distribution
+moon run cmd/main -- radicals         # 214 部首表
+moon run cmd/main -- stats            # 覆盖率与类别分布
 ```
 
-`decompose` prints the tree:
+`decompose` 打印树：
 
 ```
 $ moon run cmd/main -- decompose 想
@@ -309,23 +293,21 @@ $ moon run cmd/main -- decompose 想
   └ 心
 ```
 
-Note that 相 is not expanded. The IDS corpus stores one level of decomposition per
-character, not a full recursive one; `depth()` reports what is actually in the data
-rather than pretending otherwise.
+注意 相 没有被继续展开。IDS 语料对每个字只存一层拆分，不是完整递归；`depth()` 报告的是
+数据里真实存在的深度，而不是假装有更多。
 
 ---
 
-## Data
+## 数据
 
-Two sources, merged by `scripts/build_table.py`:
+两个来源，由 `scripts/build_table.py` 合并：
 
-| Source | License | Provides |
+| 来源 | 许可 | 提供 |
 | --- | --- | --- |
-| [Unicode Han Database](https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip) (`Unihan_IRGSources.txt`) | Unicode License | `kTotalStrokes`, `kRSUnicode` |
-| [yi-bai/ids](https://github.com/yi-bai/ids) `ids_lv2.txt` | MIT | IDS decomposition |
+| [Unicode Han Database](https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip)（`Unihan_IRGSources.txt`） | Unicode License | `kTotalStrokes`、`kRSUnicode` |
+| [yi-bai/ids](https://github.com/yi-bai/ids) `ids_lv2.txt` | MIT | IDS 拆分 |
 
-The generated file is `data_table.mbt` — 571 KB of MoonBit source, one tab-separated row
-per character, committed to the repository:
+生成物是 `data_table.mbt` —— 571 KB 的 MoonBit 源码，每字一行制表符分隔记录，随仓库提交：
 
 ```
 好	6	38.3	⿰女子
@@ -333,77 +315,65 @@ per character, committed to the repository:
 国	8	31.5	⿴囗玉
 ```
 
-**Why a generated source file, not a binary blob or a download.** `moon publish` ships
-source, so the data has to be source anyway; a text table reviews and diffs readably,
-which matters when upstream data changes; and startup parsing is one pass over ~21k short
-strings, comfortably under a millisecond on wasm. The trade-off is a 571 KB source file in
-the published package — visible, and worth it for a fresh clone that builds with no
-network access.
+**为什么是生成源码，而不是二进制块或运行时下载。** `moon publish` 发布的就是源码，数据
+本来也只能是源码；文本表在 code review 和 diff 里可读，上游数据变动时这一点很关键；
+启动时的解析只是扫一遍约 2.1 万个短字符串，在 wasm 上远低于 1 毫秒。代价是发布包里多
+一个 571 KB 的源文件 —— 看得见，但换来的是 clone 下来就能离线构建。
 
-**Coverage of the shipped table:** 20,992 characters, all of U+4E00–U+9FFF. 20,807 have a
-decomposition (99.1%); 20,768 (98.9%) additionally pass a sanity check that the
-decomposition's leaves do not contradict the character's own radical. Beyond this block,
-`is_ideograph` recognises extension blocks A–I and compatibility ideographs, and
-`load_rows` will accept records for them — they are simply not baked in, because they
-cover a vanishing fraction of running text and would roughly triple the table size.
+**内置表的覆盖：** 20,992 字，即 U+4E00–U+9FFF 全部。其中 20,807 字有拆分（99.1%）；
+20,768 字（98.9%）另外通过一致性检查 —— 拆分的叶子不与字本身所属部首矛盾。超出基本区
+之外，`is_ideograph` 能识别扩展区 A–I 和兼容表意文字，`load_rows` 也接受它们的记录，
+只是没有预先编进去，因为这些字在真实文本中占比极小，却会让表体积大约变成三倍。
 
-**Licensing.** Apache-2.0 for the code, which requires data that can be redistributed
-under a permissive license. `cjkvi-ids`, the most commonly cited IDS corpus, is GPLv2 and
-therefore not usable here; `yi-bai/ids` is MIT, and is what this project uses.
-Regenerating is two commands:
+**许可。** 代码用 Apache-2.0，这要求所用数据能以宽松许可再分发。最常被引用的 IDS 语料
+`cjkvi-ids` 是 GPLv2，因此不能用；本项目用的是 MIT 的 `yi-bai/ids`。
+重新生成只需两条命令：
 
 ```sh
-python3 scripts/fetch_data.py data/upstream      # ~22 MB, into a gitignored dir
-python3 scripts/build_table.py data/upstream .   # rewrites data_table.mbt
+python3 scripts/fetch_data.py data/upstream      # 约 22 MB，下载到被 gitignore 的目录
+python3 scripts/build_table.py data/upstream .   # 重写 data_table.mbt
 ```
 
-CI verifies that the committed `data_table.mbt` is reproducible from upstream, so the
-table cannot silently drift.
+CI 会验证仓库里的 `data_table.mbt` 可由上游复现，所以这张表不会悄悄漂移。
 
 ---
 
-## Known limitations
+## 已知限制
 
-Documented rather than hidden:
+写出来，而不是藏起来：
 
-- **One level of decomposition.** The IDS corpus is flat — `depth()` is 1 for almost
-  every character. Recursive decomposition would need a different corpus.
-- **A few single-unit misclassifications.** The residual-strokes signal is right for 469
-  characters and wrong for a handful whose decomposition contains a real character: `巴`
-  (radical 49.1, decomposes with 巳) and `王` (radical 96.-1) are reported as composed.
-  The exceptions are noted in `structure.mbt`'s doc comments.
-- **No stroke order.** Stroke count and radical are here; the stroke-by-stroke path data
-  is not. That is a graphics-data problem, not a morphology one.
-- **No font or glyph geometry.** This library answers questions about characters as
-  linguistic units, not as rendered shapes.
+- **只有一层拆分。** IDS 语料是扁平的 —— 几乎每个字 `depth()` 都是 1。要做递归拆分需要
+  另一个语料。
+- **少量独体字误判。** 剩余笔画这个信号对 469 个字是对的，对少数字（其拆分中含真实汉字）
+  会出错：`巴`（部首 49.1，拆分含 巳）和 `王`（部首 96.-1）会被报成合体字。这些例外记在
+  `structure.mbt` 的文档注释里。
+- **没有笔顺。** 笔画数和部首有，逐笔轨迹数据没有。那是图形数据问题，不是字形结构问题。
+- **没有字体或字形几何。** 本库回答的是"字作为语言单位"的问题，不是"字画出来长什么样"。
 
 ---
 
-## Development
+## 开发
 
 ```sh
-moon check -d          # type-check, warnings surfaced
-moon test              # 38 tests
-moon fmt               # format
-moon info              # regenerate pkg.generated.mbti
+moon check -d          # 类型检查，暴露警告
+moon test              # 38 个测试
+moon fmt               # 格式化
+moon info              # 重新生成 pkg.generated.mbti
 ```
 
-CI (`.github/workflows/stable_check.yml`) runs the above on Linux, macOS and Windows,
-plus CLI and example smoke runs, plus the data-table freshness check.
+CI（`.github/workflows/stable_check.yml`）在 Linux、macOS、Windows 上跑上述命令，外加
+CLI 与示例的冒烟运行，以及数据表新鲜度检查。
 
 ---
 
-## License
+## 许可
 
-Apache-2.0. See [LICENSE](LICENSE). Bundled data derives from the Unicode
-Character Database (Unicode License v3) and `yi-bai/ids` (MIT); the required
-attributions are in [NOTICE](NOTICE), and [docs/data-sources.md](docs/data-sources.md)
-records exactly what was taken from where.
+Apache-2.0，见 [LICENSE](LICENSE)。内置数据来自 Unicode Character Database（Unicode
+License v3）和 `yi-bai/ids`（MIT）；所需的署名声明在 [NOTICE](NOTICE)，
+[docs/data-sources.md](docs/data-sources.md) 逐项记录了从哪里取用了什么。
 
-## Documentation
+## 文档
 
-- [docs/design.md](docs/design.md) — why the API looks like this, including the
-  single-unit classification problem and the six approaches that failed at it.
-- [docs/data-sources.md](docs/data-sources.md) — provenance, transformation
-  rules, coverage, licensing.
+- [docs/design.md](docs/design.md) —— 为什么 API 长这样，包括独体字分类问题以及失败的六种方案。
+- [docs/data-sources.md](docs/data-sources.md) —— 数据出处、转换规则、覆盖率、许可。
 - [CHANGELOG.md](CHANGELOG.md)

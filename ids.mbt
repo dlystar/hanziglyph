@@ -240,6 +240,37 @@ fn parse_at(chars : Array[Char], pos : Ref[Int32]) -> IdsNode raise HanziError {
 }
 
 ///|
+/// Stroke shapes that the IDS corpus writes with a borrowed glyph.
+///
+/// `yi-bai/ids` occasionally needs a piece that has no code point — a bare
+/// two-stroke vertical run, a 横折 corner, a ヨ-shaped bracket — and reaches
+/// into neighbouring blocks for a lookalike rather than inventing one. The
+/// five glyphs below are the whole of it:
+///
+///   ``  U+3022  two vertical strokes. 川 is `⿰丿`` , 非 is `⿲三``三`.
+///   コ  U+30B3  a 横折 corner. 巨 is `⿷匚コ`, 已 is `⿹コ乚`.
+///   ユ  U+30E6  a ヨ-shaped bracket. 丑 is `⿼ユ十`, 彐 is `⿼ユ一`.
+///   リ  U+30EA  two splitting strokes. 帅 is `⿰リ巾`, 师 is `⿰リ帀`.
+///   ス  U+30B9  the last stroke of 久. 久 is `⿸丿ス`.
+///
+/// None of these is a hanzi: not one appears as a key in the character
+/// table, so accepting them as leaves cannot make a caller mistake a
+/// surrogate for a searchable character. They are reported as `Component`,
+/// never `Leaf`, and `is_stroke_like` treats them as non-standalone pieces,
+/// so they never turn a 独体字 into a compound.
+///
+/// The alternative — translating each one to the ideograph it resembles
+/// (コ to 匚, say) — would be worse. It would rewrite the source's claim
+/// into a different claim, and `to_ids()` would no longer round-trip the
+/// row it came from.
+pub fn is_surrogate_component(c : Char) -> Bool {
+  match c {
+    '\u{3022}' | 'コ' | 'ユ' | 'リ' | 'ス' => true
+    _ => false
+  }
+}
+
+///|
 /// Whether `c` is a CJK radical / component glyph that legitimately occurs
 /// as a leaf in IDS data but is not a unified ideograph.
 pub fn is_radical_or_component(c : Char) -> Bool {
@@ -260,6 +291,11 @@ pub fn is_radical_or_component(c : Char) -> Bool {
   // load — silently, because `record_of_row` turns a parse failure into
   // a missing decomposition.
   if n >= 0x31C0 && n <= 0x31EF {
+    return true
+  }
+  // Borrowed glyphs standing in for unencoded stroke shapes. See
+  // `is_surrogate_component`.
+  if is_surrogate_component(c) {
     return true
   }
   // Ideographic Description Characters are handled separately, but

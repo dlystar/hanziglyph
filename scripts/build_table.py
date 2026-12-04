@@ -150,6 +150,27 @@ IDEOGRAPH_RANGES = (
 )
 
 
+# Glyphs the corpus borrows to name stroke shapes it has no code point for.
+# These are not hanzi: none appears as a key in the character table, so
+# accepting them as leaves cannot make a caller mistake one for a searchable
+# character. `ids.mbt` reports them as `Component` and `is_stroke_like`
+# treats them as non-standalone pieces, so a decomposition built only from
+# them stays 独体字 (川 is `⿰丿〢`, 丑 is `⿼ユ十`).
+#
+#   〢  U+3022  two vertical strokes
+#   コ  U+30B3  a 横折 corner
+#   ユ  U+30E6  a ヨ-shaped bracket
+#   リ  U+30EA  two splitting strokes
+#   ス  U+30B9  the last stroke of 久
+SURROGATE_COMPONENTS = {
+    0x3022,
+    0x30B3,
+    0x30E6,
+    0x30EA,
+    0x30B9,
+}
+
+
 def is_ideograph(code):
     for lo, hi in IDEOGRAPH_RANGES:
         if lo <= code <= hi:
@@ -182,6 +203,9 @@ def sanitize(ids_string):
         broad range that Unicode has never assigned (U+2CEA2, U+324DC,
         U+327C1) to stand in for components it cannot name; they are not
         characters, and emitting them produced rows the parser dropped.
+      * Five glyphs (U+3022, U+30B3, U+30E6, U+30EA, U+30B9) are borrowed
+        lookalikes for stroke shapes with no code point; see
+        `SURROGATE_COMPONENTS`.
     """
     for ch in ids_string:
         if ch in "\u2ff0\u2ff1\u2ff2\u2ff3\u2ff4\u2ff5\u2ff6\u2ff7\u2ff8\u2ff9\u2ffa\u2ffb\u2ffc\u2ffd":
@@ -192,6 +216,8 @@ def sanitize(ids_string):
         if 0x2E80 <= code <= 0x2FDF:
             continue
         if 0x31C0 <= code <= 0x31EF:
+            continue
+        if code in SURROGATE_COMPONENTS:
             continue
         return None
     return ids_string

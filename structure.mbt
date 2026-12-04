@@ -257,7 +257,11 @@ pub fn is_stroke_like(c : Char) -> Bool {
     | '訁' => true
     // Enclosure fragments.
     '凵' | '冂' | '冖' | '匚' | '匸' => true
-    _ => false
+    // Glyphs the corpus borrows to name a stroke shape it has no code
+    // point for (〢 コ ユ リ ス). They are strokes by construction, so a
+    // decomposition made only of them is still a 独体字: 川 is
+    // `⿰丿〢` and must not become a compound.
+    c => is_surrogate_component(c)
   }
 }
 

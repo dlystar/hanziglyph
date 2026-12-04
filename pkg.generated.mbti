@@ -1,0 +1,178 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "edseldeng/hanziglyph"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn all_leaves_are_strokes(IdsNode) -> Bool
+
+pub fn all_radicals() -> Array[(Radical, Char, Int32)]
+
+pub fn all_structures(IdsNode) -> Array[Structure]
+
+pub fn all_structures_listed() -> Array[Structure]
+
+pub fn builtin_row_count() -> Int32
+
+pub fn classify(IdsNode) -> Structure
+
+pub fn classify_lexicographic(IdsNode) -> Structure
+
+pub fn code_point_label(Char) -> String
+
+pub fn ids_operator_of(Char) -> IdsOperator?
+
+pub fn is_ideograph(Char) -> Bool
+
+pub fn is_ids_operator(Char) -> Bool
+
+pub fn is_radical_or_component(Char) -> Bool
+
+pub fn is_single_unit(IdsNode) -> Bool
+
+pub fn is_single_unit_by_ids(IdsNode, Radical?) -> Bool
+
+pub fn is_single_unit_lexicographic(IdsNode, RadicalPosition?) -> Bool
+
+pub fn is_stroke_like(Char) -> Bool
+
+pub fn load_builtin() -> HanziIndex
+
+pub fn load_rows(Array[String]) -> HanziIndex
+
+pub fn parse_ids(String) -> IdsNode raise HanziError
+
+pub fn radical_char(Int32) -> Char
+
+pub fn radical_of_glyph(Char) -> Radical?
+
+pub fn radical_stroke_count(Int32) -> Int32
+
+pub fn structure_from_key(String) -> Structure?
+
+// Errors
+pub suberror HanziError {
+  NotAnIdeograph(Char)
+  InvalidStrokeCount(Int32)
+  MalformedIds(String)
+  InvalidRadicalNumber(Int32)
+}
+pub fn HanziError::tag(Self) -> String
+pub impl Show for HanziError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Han {
+  // private fields
+}
+pub fn Han::code_label(Self) -> String
+pub fn Han::from_char(Char) -> Self raise HanziError
+pub fn Han::to_char(Self) -> Char
+pub impl Show for Han
+
+pub struct HanziIndex {
+  mut dirty : Bool
+  // private fields
+}
+pub fn HanziIndex::by_radical(Self, Int32) -> Array[Han]
+pub fn HanziIndex::by_stroke_count(Self, Int32) -> Array[Han]
+pub fn HanziIndex::by_structure(Self, Structure) -> Array[Han]
+pub fn HanziIndex::containing(Self, Char) -> Array[Han]
+pub fn HanziIndex::find(Self, Han) -> HanziRecord?
+pub fn HanziIndex::get(Self, Char) -> HanziRecord?
+pub fn HanziIndex::is_empty(Self) -> Bool
+pub fn HanziIndex::len(Self) -> Int32
+pub fn HanziIndex::new() -> Self
+pub fn HanziIndex::records(Self) -> Array[HanziRecord]
+pub fn HanziIndex::upsert(Self, HanziRecord) -> Unit
+
+pub struct HanziRecord {
+  han : Han
+  strokes : StrokeCount?
+  radical_pos : RadicalPosition?
+  ids : IdsNode?
+}
+pub fn HanziRecord::geometric_structure(Self) -> Structure?
+pub fn HanziRecord::radical(Self) -> Radical?
+pub fn HanziRecord::stroke_total(Self) -> Int32?
+pub fn HanziRecord::structure(Self) -> Structure?
+
+#derive(Eq, @debug.Debug)
+pub enum IdsNode {
+  Leaf(Han)
+  Component(Char)
+  Branch(IdsOperator, Array[IdsNode])
+}
+pub fn IdsNode::children(Self) -> Array[Self]
+pub fn IdsNode::depth(Self) -> Int32
+pub fn IdsNode::leaf_occurrences(Self, Char) -> Int32
+pub fn IdsNode::leaves(Self) -> Array[Char]
+pub fn IdsNode::operator(Self) -> IdsOperator?
+pub fn IdsNode::to_ids(Self) -> String
+pub impl Show for IdsNode
+
+#derive(Eq, @debug.Debug)
+pub enum IdsOperator {
+  LeftRight
+  AboveBelow
+  LeftMiddleRight
+  AboveMiddleBelow
+  Surround
+  SurroundFromAbove
+  SurroundFromBelow
+  SurroundFromLeft
+  SurroundFromUpperLeft
+  SurroundFromUpperRight
+  SurroundFromLowerLeft
+  Overlay
+}
+pub fn IdsOperator::arity(Self) -> Int32
+pub fn IdsOperator::name_zh(Self) -> String
+pub impl Show for IdsOperator
+
+#derive(Eq, @debug.Debug)
+pub struct Radical {
+  // private fields
+}
+pub fn Radical::char(Self) -> Char
+pub fn Radical::from_number(Int32) -> Self raise HanziError
+pub fn Radical::number(Self) -> Int32
+pub impl Show for Radical
+
+#derive(Eq, @debug.Debug)
+pub struct RadicalPosition {
+  // private fields
+}
+pub fn RadicalPosition::implied_total(Self) -> Int32
+pub fn RadicalPosition::new(Radical, Int32) -> Self
+pub fn RadicalPosition::radical(Self) -> Radical
+pub fn RadicalPosition::residual(Self) -> Int32
+pub impl Show for RadicalPosition
+
+#derive(Eq, @debug.Debug)
+pub struct StrokeCount {
+  // private fields
+}
+pub fn StrokeCount::new(Int32) -> Self raise HanziError
+pub fn StrokeCount::total(Self) -> Int32
+pub impl Show for StrokeCount
+
+#derive(Eq, @debug.Debug)
+pub enum Structure {
+  Single
+  LeftRight
+  LeftMiddleRight
+  AboveBelow
+  AboveMiddleBelow
+  FullSurround
+  SemiEnclosing
+  Overlay
+}
+pub fn Structure::key(Self) -> String
+pub impl Show for Structure
+
+// Type aliases
+
+// Traits

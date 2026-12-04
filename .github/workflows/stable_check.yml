@@ -1,0 +1,79 @@
+name: check
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: moon version
+        run: |
+          moon version --all
+
+      - name: moon update
+        run: |
+          moon update
+
+      - name: fetch upstream data
+        run: python3 scripts/fetch_data.py data/upstream
+
+      - name: moon check
+        run: moon check --deny-warn
+
+      - name: verify the generated table is current
+        run: |
+          # The table is generated from the data just fetched. If this fails,
+          # either the upstream data moved or build_table.py changed without
+          # the table being regenerated.
+          python3 scripts/build_table.py data/upstream data_table.mbt
+          git diff --exit-code data_table.mbt
+
+      - name: check formatting
+        run: |
+          # `moon fmt` cannot be run wholesale: it reflows the generated
+          # data_table.mbt (21k rows) onto one line per eight records, which
+          # would make the committed table look modified forever. So format,
+          # then regenerate the table, then require a clean tree. The
+          # regeneration is deterministic, so a formatting drift in the
+          # hand-written files still fails this step.
+          moon fmt
+          python3 scripts/build_table.py data/upstream data_table.mbt
+          git diff --exit-code
+
+      - name: moon test
+        run: |
+          moon test --target all
+
+      - name: moon test --release
+        run: |
+          moon test --target all --release
+
+      - name: moon info
+        run: |
+          moon info
+          git diff --exit-code pkg.generated.mbti
+
+      - name: check the CLI runs
+        run: |
+          moon run cmd/main --target native -- info 好
+          moon run cmd/main --target native -- stats
+
+      - name: check the examples run
+        run: |
+          moon run examples/dict-card --target native
+          moon run examples/component-search --target native

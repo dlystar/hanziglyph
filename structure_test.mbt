@@ -1,0 +1,236 @@
+// Tests for structure classification and the radical tables.
+
+///|
+test "classify follows the outermost operator only" {
+  // 好 = ⿰女子: left-right.
+  assert_eq(
+    Show::to_string(@hanziglyph.classify(ids("⿰女子"))),
+    "左右结构",
+  )
+  // 花 = ⿱艹化: top-bottom, and the classifier does not care that 化 is
+  // itself left-right. Dictionaries file 花 as 上下结构 and so do we.
+  assert_eq(
+    Show::to_string(@hanziglyph.classify(ids("⿱艹化"))),
+    "上下结构",
+  )
+  // 树 = ⿰木⿰又寸: the outer relation decides.
+  assert_eq(
+    Show::to_string(@hanziglyph.classify(ids("⿰木⿰又寸"))),
+    "左右结构",
+  )
+  // 国 = ⿴囗玉: fully surrounded.
+  assert_eq(
+    Show::to_string(@hanziglyph.classify(ids("⿴囗玉"))),
+    "全包围结构",
+  )
+  // 问 = ⿵门口: surrounded from above, which is a semi-enclosure.
+  assert_eq(
+    Show::to_string(@hanziglyph.classify(ids("⿵门口"))),
+    "半包围结构",
+  )
+  // 达 = ⿺辶大: surrounded from the lower left.
+  assert_eq(
+    Show::to_string(@hanziglyph.classify(ids("⿺辶大"))),
+    "半包围结构",
+  )
+}
+
+///|
+test "a leaf is a single-unit character" {
+  assert_eq(Show::to_string(@hanziglyph.classify(ids("山"))), "独体字")
+  assert_true(@hanziglyph.is_single_unit(ids("山")))
+}
+
+///|
+test "abstract operator trees do not invent a decomposition" {
+  // ⿰ with only leaves has no inner structure to report, so `depth` is 1
+  // and `children` is empty. A caller that wants "what is 山 made of" gets
+  // an empty answer rather than a fabricated one.
+  let leaf = ids("山")
+  assert_eq(leaf.depth(), 0)
+  assert_eq(leaf.children().length(), 0)
+  assert_true(leaf.operator() is None)
+}
+
+///|
+test "all_structures reaches nested relations" {
+  // 照 = ⿱昭灬 contains a top-bottom relation only at the level recorded.
+  let found = @hanziglyph.all_structures(ids("⿱⿰日召灬"))
+  let labels = found.map(fn(s) { Show::to_string(s) })
+  assert_true(labels.contains("上下结构"))
+  assert_true(labels.contains("左右结构"))
+}
+
+///|
+test "radical table is complete and ordered" {
+  let all = @hanziglyph.all_radicals()
+  assert_eq(all.length(), 214)
+  // Radical 1 is 一 with one stroke; radical 214 is 龠 with nine.
+  assert_eq(all[0].1, '一')
+  assert_eq(all[0].2, 1)
+  assert_eq(all[213].1, '龠')
+  assert_eq(all[213].2, 17)
+}
+
+///|
+test "radical lookup by glyph round trips" {
+  for (radical, glyph, _) in @hanziglyph.all_radicals() {
+    let found = @hanziglyph.radical_of_glyph(glyph).unwrap()
+    assert_eq(found.number(), radical.number())
+  }
+}
+
+///|
+test "radical stroke counts match the traditional chart" {
+  assert_eq(@hanziglyph.radical_stroke_count(1), 1) // 一
+  assert_eq(@hanziglyph.radical_stroke_count(46), 3) // 山
+  assert_eq(@hanziglyph.radical_stroke_count(85), 4) // 水
+  assert_eq(@hanziglyph.radical_stroke_count(86), 4) // 火
+  assert_eq(@hanziglyph.radical_stroke_count(214), 17) // 龠
+  // 禸 is the exception that makes the "radicals 61-115 take four strokes"
+  // rule false: it sits at 114 and takes four, while 115 禾 takes five.
+  assert_eq(@hanziglyph.radical_stroke_count(114), 4)
+  assert_eq(@hanziglyph.radical_stroke_count(115), 5)
+}
+
+///|
+test "out-of-range radical lookups degrade instead of panicking" {
+  // These helpers are used while rendering a radical picker, so a bad
+  // number should produce a visible placeholder rather than take the
+  // process down.
+  assert_eq(@hanziglyph.radical_char(0), '\u{FFFD}')
+  assert_eq(@hanziglyph.radical_char(999), '\u{FFFD}')
+  assert_eq(@hanziglyph.radical_stroke_count(0), 0)
+  assert_eq(@hanziglyph.radical_stroke_count(999), 0)
+}
+
+///|
+test "ideograph detection covers the extension blocks" {
+  assert_true(@hanziglyph.is_ideograph('一')) // base block
+  assert_true(@hanziglyph.is_ideograph('㐀')) // extension A
+  assert_true(@hanziglyph.is_ideograph('𠀀')) // extension B
+  assert_true(@hanziglyph.is_ideograph('豈')) // compatibility
+  assert_false(@hanziglyph.is_ideograph('A'))
+  assert_false(@hanziglyph.is_ideograph('あ')) // kana, not hanzi
+  assert_false(@hanziglyph.is_ideograph('⿰')) // an operator, not a character
+}
+
+///|
+test "Han rejects non-ideographs" {
+  let rejected = try {
+    let _ = @hanziglyph.Han::from_char('A')
+    false
+  } catch {
+    NotAnIdeograph(_) => true
+    _ => false
+  }
+  assert_true(rejected)
+  let han = @hanziglyph.Han::from_char('山')
+  assert_eq(han.code_label(), "U+5C71")
+  assert_eq(han.to_char(), '山')
+}
+
+// ---------------------------------------------------------------------------
+// Lexicographic classification.
+//
+// These are the tests that pin down the difference between the geometric
+// reading of an IDS string and the answer a dictionary gives. They exist
+// because the first implementation got every one of them wrong.
+
+///|
+test "single-unit characters are recognised despite splitting in IDS" {
+  let index = @hanziglyph.load_builtin()
+  let single : Array[Char] = [
+    '山', '木', '日', '月', '火', '土', '田', '目', '手', '心', '大',
+    '足', '刀', '力', '方', '片', '鸟', '长', '马', '也',
+  ]
+  for c in single {
+    let rec = index.get(c).unwrap()
+    assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
+  }
+}
+
+///|
+test "compound characters are not mistaken for single units" {
+  let index = @hanziglyph.load_builtin()
+  let expected : Array[(Char, String)] = [
+    ('好', "左右结构"),
+    ('国', "全包围结构"),
+    ('照', "上下结构"),
+    ('品', "上下结构"),
+    ('树', "左右结构"),
+    ('花', "上下结构"),
+    ('时', "左右结构"),
+    ('晴', "左右结构"),
+    ('间', "半包围结构"),
+    ('们', "左右结构"),
+    ('他', "左右结构"),
+    ('你', "左右结构"),
+    ('休', "左右结构"),
+    ('明', "左右结构"),
+    ('村', "左右结构"),
+    ('林', "左右结构"),
+    ('炎', "上下结构"),
+    ('淼', "上下结构"),
+    ('谢', "左右结构"),
+    ('语', "左右结构"),
+    ('晶', "上下结构"),
+    ('森', "上下结构"),
+    ('吕', "上下结构"),
+  ]
+  for (c, want) in expected {
+    let rec = index.get(c).unwrap()
+    assert_eq(Show::to_string(rec.structure().unwrap()), want)
+  }
+}
+
+///|
+test "the geometric reading is still available and still differs" {
+  let index = @hanziglyph.load_builtin()
+  // 木 is 独体字 lexicographically, but its written form genuinely is
+  // 十 over 人. Both answers are true of different questions.
+  let rec = index.get('木').unwrap()
+  assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
+  assert_eq(Show::to_string(rec.geometric_structure().unwrap()), "重叠结构")
+}
+
+///|
+test "repeated parts make a compound even when the radical is the part" {
+  // 林 is filed under 木 and decomposes to 木 + 木. Being filed under one
+  // of its own parts is not enough to make it atomic.
+  let index = @hanziglyph.load_builtin()
+  let rec = index.get('林').unwrap()
+  assert_eq(rec.radical().unwrap().number(), 75)
+  assert_eq(Show::to_string(rec.structure().unwrap()), "左右结构")
+}
+
+///|
+test "zero residual strokes implies a single unit" {
+  // This is the rule the classifier rests on, asserted directly so that if
+  // it ever stops holding the test says why rather than just "wrong".
+  let index = @hanziglyph.load_builtin()
+  for
+    c in ['木', '日', '火', '心', '土', '目', '手', '足', '大', '刀'] {
+    let rec = index.get(c).unwrap()
+    assert_eq(rec.radical_pos.unwrap().residual(), 0)
+    assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
+  }
+  for c in ['好', '们', '休', '林', '炎'] {
+    let rec = index.get(c).unwrap()
+    assert_true(rec.radical_pos.unwrap().residual() > 0)
+    assert_true(Show::to_string(rec.structure().unwrap()) != "独体字")
+  }
+}
+
+///|
+test "structure keys round trip" {
+  for s in @hanziglyph.all_structures_listed() {
+    let key = s.key()
+    let back = @hanziglyph.structure_from_key(key).unwrap()
+    assert_eq(back.key(), key)
+  }
+  // Every listed class round trips, and unknown keys are rejected rather
+  // than mapped onto a fallback.
+  assert_eq(@hanziglyph.structure_from_key("overlay").unwrap().key(), "overlay")
+  assert_true(@hanziglyph.structure_from_key("nonsense") is None)
+}

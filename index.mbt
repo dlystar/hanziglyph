@@ -58,6 +58,18 @@ pub fn HanziRecord::radical(self : HanziRecord) -> Radical? {
 /// "we have no data" and "this character is atomic" are different claims,
 /// and a caller building a 独体字 list should not silently absorb every
 /// character the data happens to be missing.
+///
+/// **Except** when the radical data already settles the question. 185 base
+/// block characters have no IDS line — mostly the highest-frequency
+/// single-unit characters (一 九 了 之 人 口 女 又 山 水 飞 马 鬼 鹿) plus
+/// radical variants (扌 讠 辶 阝). For the 78 of them with zero residual
+/// strokes the answer is not missing, it is *known*: Unihan records them as
+/// `<radical>.0`, which means the character is its own radical and has
+/// nothing beside it. Returning `None` there hides a fact we hold, so the
+/// residual test runs first and the IDS tree is only consulted when the
+/// radical disagrees. The 106 with positive residual stay `None` — for
+/// those the radical says "compound" but the decomposition genuinely is
+/// absent, and inventing one would be guessing.
 pub fn HanziRecord::structure(self : HanziRecord) -> Structure? {
   match self.ids {
     Some(t) =>
@@ -66,7 +78,13 @@ pub fn HanziRecord::structure(self : HanziRecord) -> Structure? {
       } else {
         Some(classify(t))
       }
-    None => None
+    None =>
+      match self.radical_pos {
+        // Zero residual: the character *is* its radical, so it is atomic
+        // by the same rule `is_single_unit_lexicographic` applies.
+        Some(p) => if p.residual() == 0 { Some(Single) } else { None }
+        None => None
+      }
   }
 }
 

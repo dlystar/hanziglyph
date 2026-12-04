@@ -292,6 +292,7 @@ fn cmd_stats() -> Unit {
   let index = @hg.load_builtin()
   let mut with_ids = 0
   let mut with_radical = 0
+  let mut with_structure = 0
   for rec in index.records() {
     if rec.ids is Some(_) {
       with_ids += 1
@@ -299,10 +300,14 @@ fn cmd_stats() -> Unit {
     if rec.radical_pos is Some(_) {
       with_radical += 1
     }
+    if rec.structure() is Some(_) {
+      with_structure += 1
+    }
   }
   println("characters           : \{index.len()}")
   println("with radical data    : \{with_radical}")
   println("with decomposition   : \{with_ids}")
+  println("with structure       : \{with_structure}")
   println("kangxi radicals      : 214")
   println("\nstructural classes:")
   let classes = @hg.all_structures_listed()

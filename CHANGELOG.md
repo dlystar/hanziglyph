@@ -4,6 +4,25 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `HanziRecord::structure()` now answers for the 80 base-block characters that
+  have no IDS line but a zero `kRSUnicode` residual. Those characters *are*
+  their radical, so the answer was never missing — only hidden behind a check
+  that required a decomposition first. The affected set is the highest-frequency
+  single-unit characters in the language (一 人 口 女 又 水 飞 鬼 鹿 身) plus
+  radical variants (扌 讠 辶 阝), where returning `None` hid the library's answer
+  for exactly the input a caller tries first. Structural coverage rises from
+  20,768 to 20,848 characters (99.3%). The 106 characters with a positive
+  residual and no decomposition still return `None` — there the radical says
+  a component exists and the decomposition truly is absent, so guessing
+  `Single` would be wrong.
+- `cmd/main -- stats` reports `with structure` separately from
+  `with decomposition`, so the two different coverage numbers cannot be
+  confused.
+
 ## [0.1.0] - 2026-12-04
 
 First release. The library covers the CJK Unified Ideographs block

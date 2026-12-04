@@ -31,8 +31,9 @@ pub struct HanziRecord {
 
 The alternative — a single "complete record" type that you either have or do not
 — was rejected because coverage genuinely differs per field (100% strokes, 98.9%
-decompositions) and because a caller building a component index needs
-decompositions for characters whose stroke counts it does not care about.
+decompositions, 99.3% structural class) and because a caller building a component
+index needs decompositions for characters whose stroke counts it does not care
+about.
 
 `Option` rather than sentinel values (`0` strokes, `'\0'` radical) is a
 correctness decision: "we do not know the stroke count" and "the stroke count is

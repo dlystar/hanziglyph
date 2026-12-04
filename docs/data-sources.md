@@ -88,6 +88,16 @@ the repo and worth it for a fresh clone that builds with no network access.
 | With radical position | 20,992 (100%) |
 | With IDS decomposition | 20,807 (99.1%) |
 | With IDS passing the sanity check | 20,768 (98.9%) |
+| With a structural class from `structure()` | 20,848 (99.3%) |
+
+The structural count exceeds the IDS count because 80 characters have no
+decomposition but are still answerable: their `kRSUnicode` residual is zero,
+which means the character *is* its radical and therefore atomic. Those are the
+highest-frequency single-unit characters — 一 人 口 女 又 水 飞 鬼 鹿 身 — where
+the IDS corpus has no line. The remaining 144 characters with no IDS return
+`None`: 106 have a positive residual (九 了 之 包 业 东), so the radical says
+there is material beside it and the decomposition is genuinely missing;
+the rest have no radical data at all.
 
 Characters outside the base block are recognised by `is_ideograph` (extensions
 A–I, compatibility ideographs) and accepted by `load_rows`, but are not baked

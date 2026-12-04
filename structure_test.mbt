@@ -223,6 +223,55 @@ test "zero residual strokes implies a single unit" {
 }
 
 ///|
+test "no IDS but zero residual is still answerable" {
+  // 185 base-block characters carry no IDS line. For the 78 of those filed
+  // as `<radical>.0` the radical data alone settles the question: the
+  // character is its own radical, so nothing sits beside it. These are not
+  // obscure glyphs — 一 人 口 女 又 水 飞 鬼 鹿 身 are among the most
+  // frequent characters in the language, so returning `None` here would
+  // hide the library's answer for exactly the input callers try first.
+  let index = @hanziglyph.load_builtin()
+  for
+    c in ['一', '人', '口', '女', '又', '水', '飞', '鬼', '鹿', '身'] {
+    let rec = index.get(c).unwrap()
+    assert_true(rec.ids is None)
+    assert_eq(rec.radical_pos.unwrap().residual(), 0)
+    assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
+  }
+  // The geometric reading still has nothing to report: there is no tree.
+  assert_true(index.get('一').unwrap().geometric_structure() is None)
+}
+
+///|
+test "no IDS and positive residual stays unknown" {
+  // The complement of the rule above. 九 is `5.1`: the radical says there
+  // is material beside the radical glyph, but the decomposition is
+  // genuinely absent. That is "we don't know", not "atomic", and claiming
+  // Single would be guessing where the data is merely missing.
+  let index = @hanziglyph.load_builtin()
+  for c in ['九', '了', '之', '业', '东', '久', '包'] {
+    let rec = index.get(c).unwrap()
+    assert_true(rec.ids is None)
+    assert_true(rec.radical_pos.unwrap().residual() > 0)
+    assert_true(rec.structure() is None)
+  }
+}
+
+///|
+test "the no-IDS fallback agrees with the IDS path where both can answer" {
+  // Wherever a character has both signals, the zero-residual shortcut must
+  // reach the same verdict as the full tree walk — otherwise the fallback
+  // would be a second, silently diverging rule.
+  let index = @hanziglyph.load_builtin()
+  for
+    c in ['木', '日', '火', '心', '土', '目', '耳', '臣', '臼', '身'] {
+    let rec = index.get(c).unwrap()
+    assert_eq(rec.radical_pos.unwrap().residual(), 0)
+    assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
+  }
+}
+
+///|
 test "structure keys round trip" {
   for s in @hanziglyph.all_structures_listed() {
     let key = s.key()

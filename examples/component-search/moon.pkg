@@ -1,0 +1,6 @@
+import {
+  "edseldeng/hanziglyph" @hg,
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")

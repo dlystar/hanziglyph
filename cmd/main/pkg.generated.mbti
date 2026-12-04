@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "edseldeng/hanziglyph/cmd/main"
+
+import {
+  "edseldeng/hanziglyph",
+}
+
+// Values
+pub fn parse_structure_class(String) -> @hanziglyph.Structure?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

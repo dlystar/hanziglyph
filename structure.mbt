@@ -330,6 +330,25 @@ pub fn is_single_unit_lexicographic(
   tree : IdsNode,
   radical_pos : RadicalPosition?,
 ) -> Bool {
+  // `⿻` is not "a character stacked on another" — it is the corpus's
+  // shorthand for "these strokes interlock and the result does not break
+  // into independently meaningful pieces". Every one of the 136 characters
+  // whose decomposition starts with ⿻ is a 独体字 in every dictionary:
+  //
+  //   七 丈 世 东 中 丰 串 九 也 争 事 井 伞 内 冉 包 半 及 史 夫 央 失 夷
+  //
+  // and the characters dictionaries actually call 重叠结构 — 坐 品 吕 圭
+  // 炎 器 — are written with `⿱` upstream, not `⿻`. So `Overlay` in the
+  // `Structure` enum, which the geometric classifier reports for `⿻`,
+  // names a class this corpus does not use it for. Treating a leading ⿻
+  // as atomic is therefore reading the source correctly, not overriding it.
+  //
+  // This has to sit above the radical test because 东 is `1.4` and 包 is
+  // `20.3`: the residual count sees material beside the radical and calls
+  // them compounds, but they are the same strokes interlocking.
+  if tree.operator() is Some(Overlay) {
+    return true
+  }
   // The shape test catches characters whose decomposition is entirely
   // strokes even though they carry residual strokes: 也 is `5.2` but
   // decomposes to `⿻⿺乚丨𠃌`, and none of those four pieces is a

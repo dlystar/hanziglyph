@@ -68,7 +68,7 @@ Six approaches were tried and five failed:
 | 3 | Single-unit if a leaf equals the character's radical | 木 still wrong: its leaves are 十 and 人, not 木. |
 | 4 | Single-unit if at most one leaf is a real character | 照, 花, 们, 他, 你, 休 all misclassified as single-unit. |
 | 5 | Radical-variant table plus a `seen` set | All composed characters correct, all single-unit characters wrong. |
-| 6 | **Residual strokes** | Correct for 558 characters; wrong for a handful (巴, 王). |
+| 6 | **Residual strokes** | Correct for 645 characters; wrong for a handful (巴, 王). |
 
 **The rule that works.** A character filed under its own radical with zero
 residual strokes is single-unit. This is not a heuristic about geometry, it is
@@ -81,17 +81,37 @@ The signal is carried in `RadicalPosition`, so it is already in the data; the
 classifier just had to stop ignoring it. A second rule catches characters like
 也 (5.2, but every leaf is a bare stroke) and 山.
 
+**The `⿻` rule, and why it is not a hack.** The residual test cannot settle a
+character whose decomposition starts with `⿻` but whose radical has residual
+strokes: 东 is 1.4, 包 is 20.3, 九 is 5.1, 争 is 5.5. All four are 独体字. The
+resolution is that `⿻` in this corpus does not mean "stacked"; it means "these
+strokes interlock and the result does not reduce to independently meaningful
+pieces". Two observations pin that down:
+
+- Every one of the 136 characters whose decomposition starts with `⿻` is a
+  独体字 in every dictionary: 七 丈 世 东 中 丰 串 九 也 争 事 井 伞 内 冉 包
+  半 及 史 夫 央 失 夷 力 大 十 米 车 金.
+- The characters dictionaries *do* call 重叠结构 — 坐 品 吕 圭 炎 器 — are
+  written with `⿱` upstream, never `⿻`. So `Overlay`, the class `classify`
+  assigns to `⿻`, is a class this corpus does not use for that purpose.
+
+Treating a leading `⿻` as atomic therefore reads the source correctly. It does
+not override the data; it declines to reinterpret a geometric notation as a
+lexicographic claim. The consequence is that `by_structure(Overlay)` now
+returns nothing, which is honest: `geometric_structure()` still reports
+`Overlay` for 木, because geometrically 十 and 人 really do interlock.
+
 **Why expose both.** `geometric_structure()` is public because the gap between
 the two functions *is* the single-unit problem, and a caller comparing them sees
 the problem for itself instead of trusting a doc comment. It is also genuinely
 useful: a font tool that wants to know whether two components overlap wants the
 geometry, not the dictionary's opinion.
 
-**Known failures.** The residual rule is right about 558 characters and wrong
+**Known failures.** The residual rule is right about 645 characters and wrong
 about a handful where the decomposition happens to contain a real character: 巴
 (49.1, decomposes with 巳) and 王 (96.-1) come out as composed. There is no
 purely structural signal that separates these; distinguishing them needs a
-curated list. The alternative — curating a list of 558 single-unit characters and
+curated list. The alternative — curating a list of 645 single-unit characters and
 hard-coding it — would be more accurate and far less honest about where the
 answer comes from. The library documents the limitation instead.
 

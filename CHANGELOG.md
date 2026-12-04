@@ -41,6 +41,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `is_radical_or_component` accepts U+31C0–U+31EF (CJK Strokes), matching
   `is_stroke_like`.
 
+### Changed
+
+- `HanziRecord::structure()` treats a leading `⿻` as 独体字. In this corpus
+  `⿻` means "these strokes interlock and do not reduce to independently
+  meaningful pieces", not "one character stacked on another": all 136
+  characters whose decomposition starts with `⿻` are 独体字 in every
+  dictionary (七 丈 世 东 中 丰 串 九 也 争 事 井 伞 内 冉 包 半 及 史 夫),
+  and the characters dictionaries call 重叠结构 (坐 品 吕 圭 炎 器) are
+  written with `⿱` upstream. The geometric reading is unchanged: 木 still
+  reports `Overlay` from `geometric_structure()`.
+
+  Consequence: 独体字 rises from 469 to 645, and `by_structure(Overlay)`
+  now returns nothing, because that class never comes from this data. The
+  enum value stays — it is what `geometric_structure()` reports, and the gap
+  between the two readings is the point of having both.
+
 - `HanziRecord::structure()` now answers for characters with no decomposition
   but a zero `kRSUnicode` residual. Those characters *are* their radical, so
   the answer was never missing — only hidden behind a check that required a

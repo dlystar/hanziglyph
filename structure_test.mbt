@@ -260,10 +260,13 @@ test "no IDS and positive residual stays unknown" {
     assert_true(rec.radical_pos.unwrap().residual() > 0)
     assert_true(rec.structure() is None)
   }
-  // And the recovered ones really did become answerable. 包 is asserted
-  // elsewhere: its class depends on the ⿻ rule, not on the recovery.
+  // And the recovered ones really did become answerable.
   assert_eq(
     Show::to_string(index.get('九').unwrap().structure().unwrap()),
+    "独体字",
+  )
+  assert_eq(
+    Show::to_string(index.get('包').unwrap().structure().unwrap()),
     "独体字",
   )
 }
@@ -303,12 +306,20 @@ test "positional modifiers do not hide a decomposition" {
   // Before that, 73 base-block characters were reported as having no
   // decomposition at all purely because of a bracket.
   let index = @hanziglyph.load_builtin()
-  // Only the class is asserted here. Whether a `⿻`-headed character reads
-  // as 独体字 is a separate question, answered by its own rule.
-  for c in ['东', '争', '冉', '函', '尹', '妻', '曹'] {
+  let cases : Array[(Char, String)] = [
+    ('东', "独体字"),
+    ('争', "独体字"),
+    ('冉', "独体字"),
+    ('函', "独体字"),
+    ('尹', "独体字"),
+    ('妻', "上下结构"),
+    ('曹', "上下结构"),
+  ]
+  for pair in cases {
+    let (c, want) = pair
     let rec = index.get(c).unwrap()
     assert_true(rec.ids is Some(_))
-    assert_true(rec.structure() is Some(_))
+    assert_eq(Show::to_string(rec.structure().unwrap()), want)
   }
 }
 
@@ -351,4 +362,45 @@ test "the two new surrounding operators classify as semi-enclosing" {
   assert_eq(@hanziglyph.ids_operator_of('⿼').unwrap().arity(), 2)
 }
 
+///|
+test "a leading ⿻ means a single unit, not a stacked compound" {
+  // This is the subtle one. `⿻` looks like "one thing on another", and
+  // the enum even calls it Overlay, but in this corpus it means "these
+  // strokes interlock and the result does not break into independently
+  // meaningful pieces". All 136 characters whose decomposition starts
+  // with ⿻ are 独体字 in every dictionary; the characters dictionaries
+  // call 重叠结构 (坐 品 吕 圭 炎 器) are written with ⿱ upstream, so that
+  // class never comes from ⿻ at all.
+  let index = @hanziglyph.load_builtin()
+  for
+    c in [
+      '七', '丈', '世', '东', '中', '丰', '串', '九', '也', '争', '事',
+      '井', '伞', '内', '冉', '包', '半', '及', '史', '夫', '央', '失',
+      '夷',
+    ] {
+    let rec = index.get(c).unwrap()
+    // The decomposition really does start with ⿻ ...
+    assert_eq(rec.ids.unwrap().to_ids()[0:1], "⿻")
+    // ... and the dictionary reading is still 独体字.
+    assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
+  }
+  // The geometric reading is unchanged and still calls it Overlay.
+  assert_eq(
+    Show::to_string(index.get('东').unwrap().geometric_structure().unwrap()),
+    "重叠结构",
+  )
+}
 
+///|
+test "genuine stacked characters stay above-below" {
+  // The complement of the ⿻ rule: characters that really are one quarter
+  // piled on another keep their compound class. 坐 品 吕 圭 炎 器 all
+  // decompose with ⿱ upstream, which is why Overlay is never produced
+  // for them.
+  let index = @hanziglyph.load_builtin()
+  for c in ['坐', '品', '吕', '圭', '炎', '器', '照', '想'] {
+    let rec = index.get(c).unwrap()
+    let s = Show::to_string(rec.structure().unwrap())
+    assert_true(s == "上下结构" || s == "上中下结构")
+  }
+}

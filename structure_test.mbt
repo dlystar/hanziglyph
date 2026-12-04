@@ -404,3 +404,59 @@ test "genuine stacked characters stay above-below" {
     assert_true(s == "上下结构" || s == "上中下结构")
   }
 }
+
+///|
+test "supplementary-plane components are not strokes" {
+  // The plane U+20000..U+323AF holds two very different kinds of glyph.
+  // Treating all of it as stroke material was the bug this test pins
+  // down: 𥫗 (竹's top, 371 uses), 𧾷 (足's side, 232 uses) and 𫩏 (临's
+  // right part) are ordinary components with decompositions of their
+  // own — 𧾷 is `⿱口止` — so the characters built from them are
+  // compounds, not 独体字.
+  assert_true(!@hanziglyph.is_stroke_like('𥫗'))
+  assert_true(!@hanziglyph.is_stroke_like('𧾷'))
+  assert_true(!@hanziglyph.is_stroke_like('𫩏'))
+  // The strokes of the same plane stay strokes: 𠃌 is the 横折钩 of 也
+  // and 巴, 𠃊 and 𠃍 are the corner-and-hook pieces of 亡 and 书.
+  assert_true(@hanziglyph.is_stroke_like('𠃌'))
+  assert_true(@hanziglyph.is_stroke_like('𠃊'))
+  assert_true(@hanziglyph.is_stroke_like('𠃍'))
+  // The list comes from the corpus, which marks a stroke by declining to
+  // decompose it. It is short on purpose: 21 characters, not the plane.
+  assert_true(@hanziglyph.is_supplementary_stroke('𠃌'))
+  assert_true(!@hanziglyph.is_supplementary_stroke('𥫗'))
+  // Outside the plane the test never fires, whatever the character.
+  assert_true(!@hanziglyph.is_supplementary_stroke('竹'))
+}
+
+///|
+test "characters built on supplementary components classify as compounds" {
+  // 临 = ⿰〢⿳𠂉丶𫩏. Both 〢 and 𫩏 used to be read as strokes, so the
+  // whole tree looked stroke-only and 临 came out 独体字. It is
+  // unambiguously 左右结构.
+  //
+  // 竺 = ⿱𥫗二 and 趵 = ⿰𧾷勺 are the two highest-traffic leaves in the
+  // plane (603 characters between them); 劳 = ⿱𫇦力 and 杨 = ⿰木𠃓
+  // cover two more shapes.
+  let index = @hanziglyph.load_builtin()
+  let cases : Array[(Char, String)] = [
+    ('临', "左右结构"),
+    ('竺', "上下结构"),
+    ('趵', "左右结构"),
+    ('劳', "上下结构"),
+    ('杨', "左右结构"),
+    ('姜', "上下结构"),
+    ('伟', "左右结构"),
+  ]
+  for pair in cases {
+    let (c, want) = pair
+    assert_eq(Show::to_string(index.get(c).unwrap().structure().unwrap()), want)
+  }
+  // The stroke-only characters in the same plane keep their single class.
+  for c in ['也', '习', '书', '巨', '久', '已'] {
+    assert_eq(
+      Show::to_string(index.get(c).unwrap().structure().unwrap()),
+      "独体字",
+    )
+  }
+}

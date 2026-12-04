@@ -38,6 +38,8 @@ pub fn is_single_unit_lexicographic(IdsNode, RadicalPosition?) -> Bool
 
 pub fn is_stroke_like(Char) -> Bool
 
+pub fn is_supplementary_stroke(Char) -> Bool
+
 pub fn is_surrogate_component(Char) -> Bool
 
 pub fn load_builtin() -> HanziIndex

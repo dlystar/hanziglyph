@@ -178,6 +178,60 @@ def is_ideograph(code):
     return False
 
 
+#: IDS operators U+2FF0..U+2FFD.
+IDS_OPERATORS = frozenset(chr(0x2FF0 + i) for i in range(14))
+
+
+def has_structure(sequence):
+    """Whether an IDS string is a real decomposition rather than a glyph note.
+
+    yi-bai writes two very different things in the same column:
+
+      * a decomposition — `⿱口止`, the actual composition of the glyph;
+      * a glyph note — `#(HSg)`, a description of the strokes themselves.
+
+    Only the first says "this character is built from these pieces". A
+    character whose *only* entry is a glyph note is a stroke or a
+    non-decomposable fragment: it has no pieces, it *is* a piece.
+    """
+    primary = sequence.split(";")[0]
+    primary = re.sub(r"\([^)]*\)$", "", primary).strip()
+    primary = strip_modifiers(primary).strip()
+    return any(ch in IDS_OPERATORS for ch in primary)
+
+
+def collect_stroke_glyphs(path):
+    """Return the supplementary-plane characters that are strokes, not hanzi.
+
+    Before this list existed, `is_stroke_like` treated the whole of
+    U+20000..U+323AF as stroke material. That is wrong by a wide margin:
+    the corpus writes 竹's top as 𥫗 (U+25AD7, 371 uses) and 足's side as
+    𧾷 (U+27FB7, 232 uses), and both are ordinary components with their
+    own decompositions (`⿱口止` for 𧾷). Calling them strokes made every
+    character built from them look 独体, which misfiled 1,893 characters —
+    临 among them, whose 𫩏 is a plain 口-shaped component.
+
+    The signal that separates the two groups is in the source itself:
+    a stroke is written `#(HSg)`, a component is written with operators.
+    """
+    strokes = set()
+    with io.open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.rstrip("\n")
+            if not line or "\t" not in line:
+                continue
+            head = line.split("\t")[0]
+            if len(head) != 1:
+                continue
+            code = ord(head)
+            if not (0x20000 <= code <= 0x323AF):
+                continue
+            sequence = line.split("\t")[1]
+            if sequence.lstrip().startswith("#") and not has_structure(sequence):
+                strokes.add(code)
+    return strokes
+
+
 def sanitize(ids_string):
     """Reject IDS that would need characters outside the parser's alphabet.
 
@@ -221,6 +275,47 @@ def sanitize(ids_string):
             continue
         return None
     return ids_string
+
+
+def write_stroke_glyphs(codes, out_path):
+    """Emit the stroke-glyph list as a MoonBit source file.
+
+    The list is data, not code: it changes when the upstream corpus changes.
+    Keeping it in a generated file means `is_stroke_like` never has to carry
+    a hand-maintained range, and a new upstream stroke shows up as a diff
+    rather than as a silent misclassification.
+    """
+    items = "".join("  '\\u{{{:X}}}',\n".format(code) for code in sorted(codes))
+    content = (
+        "// GENERATED FILE - do not edit by hand.\n"
+        "//\n"
+        "// Produced by `scripts/build_table.py` from ids_lv2.txt.\n"
+        "//\n"
+        "// Supplement-plane characters the corpus writes as a bare glyph note\n"
+        "// (`#(HSg)`), meaning they are strokes rather than decomposable hanzi.\n"
+        "// A character with a real decomposition is a component even when it\n"
+        "// lives in the same plane: 𧾷 is `⿱口止`, so 跛 is a compound.\n"
+        "\n"
+        "///|\n"
+        "/// Stroke glyphs in the supplementary planes, keyed by code point.\n"
+        "let stroke_glyphs : Array[Char] = [\n" + items + "]\n"
+        "\n"
+        "///|\n"
+        "/// Whether `c` is one of those strokes.\n"
+        "///\n"
+        "/// Used by `is_stroke_like` to decide leaves in U+20000..U+323AF. The\n"
+        "/// block is far too wide to treat wholesale: it holds 𥫗 and 𧾷, which\n"
+        "/// are components, beside 𠃌 and 𠃊, which are strokes.\n"
+        "pub fn is_supplementary_stroke(c : Char) -> Bool {\n"
+        "  let n = c.to_int()\n"
+        "  if n < 0x20000 || n > 0x323AF {\n"
+        "    return false\n"
+        "  }\n"
+        "  stroke_glyphs.contains(c)\n"
+        "}\n"
+    )
+    with io.open(out_path, "w", encoding="utf-8") as handle:
+        handle.write(content)
 
 
 def build(upstream_dir, out_path):
@@ -297,11 +392,17 @@ let raw_rows : Array[String] = [
     with io.open(out_path, "w", encoding="utf-8") as handle:
         handle.write(content)
 
+    stroke_glyphs = collect_stroke_glyphs(
+        os.path.join(upstream_dir, "ids_lv2.txt")
+    )
+    write_stroke_glyphs(stroke_glyphs, os.path.join(os.path.dirname(out_path), "stroke_glyphs.mbt"))
+
     print("rows written        : {}".format(len(rows)))
     print("with IDS            : {}".format(with_decomposition))
     print("skipped, no strokes : {}".format(skipped_no_strokes))
     print("skipped, no radical : {}".format(skipped_no_radical))
     print("skipped, odd IDS    : {}".format(skipped_ids))
+    print("stroke glyphs       : {}".format(len(stroke_glyphs)))
     print("output              : {}".format(out_path))
 
 

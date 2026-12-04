@@ -6,6 +6,61 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
+### Fixed
+
+- **The supplementary planes are not all stroke material.** `is_stroke_like`
+  treated every code point in `U+20000..U+323AF` as a stroke, on the theory
+  that the base block already holds every ideograph in daily use, so a
+  supplement-plane leaf must be a fragment. That is wrong by a wide margin:
+  the corpus writes 竹's top as `𥫗` (U+25AD7, 371 uses) and 足's side as
+  `𧾷` (U+27FB7, 232 uses), and both are ordinary components with
+  decompositions of their own — `𧾷` is `⿱口止`. `𫩏`, the 口-shaped right
+  half of `临`, is a third. Reading them as strokes made every character
+  built on them look 独体字: 临 became 独体字, 竺 and 芼 were filed as
+  single units, 伟 and 劳 lost their compounds. 1,893 characters were
+  affected.
+
+  The corpus already carries the distinction. A stroke is written as a
+  bare glyph note (`#(HSg)`) because there is nothing to decompose; a
+  component is written with operators. `scripts/build_table.py` now
+  collects exactly those glyph notes into `stroke_glyphs.mbt`, and
+  `is_stroke_like` consults that generated list instead of the range. The
+  list has 21 entries, of which 10 occur in this dataset: `𠃍` `𠃊` `𠃌`
+  `𠂆` `𠃋` `𠄌` `𡿨` `𠃑` `𠃎` `𠄎`.
+
+  Consequence: 227 characters move from 独体字 to their real class —
+  117 to 左右结构, 76 to 上下结构, 28 to 半包围结构, 3 to 左中右结构, 3 to
+  上中下结构. 独体字 falls from 652 to 425. `也` `习` `书` `巨` `久` `已`,
+  whose decompositions are stroke-only, stay 独体字.
+
+### Added
+
+- `is_supplementary_stroke` (generated) reports whether a character is one
+  of those stroke glyphs, so callers can tell the two kinds apart without
+  re-deriving the corpus rule.
+
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- **Borrowed glyphs for stroke shapes with no code point.** yi-bai writes
+  several strokes with whatever character happens to look right, because
+  Unicode never encoded them: `〢` (U+3022, two verticals in 川 and 非), `コ`
+  (U+30B3, the 横折 of 巨 and 已), `ユ` (U+30E6, the ヨ-shaped bracket of 丑
+  and 彐), `リ` (U+30EA, the doubled hook of 帅 and 师) and `ス` (U+30B9,
+  the last stroke of 久). They are not hanzi and none appears as a key in
+  the character table, so accepting them as leaves cannot make a caller
+  mistake one for a searchable character. `is_surrogate_component` names
+  them; `is_radical_or_component` accepts them as leaves and
+  `is_stroke_like` treats them as non-standalone pieces, so a
+  decomposition built only from them stays 独体字.
+
+  Covers three places that had to agree: the generator's `sanitize`, the
+  parser's leaf acceptance, and the structure test. IDS coverage rises
+  from 20,841 to 20,877 characters.
+
 ### Fixed
 
 - `load_builtin()` now recovers 73 characters that had been losing their

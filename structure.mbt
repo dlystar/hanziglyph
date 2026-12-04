@@ -194,6 +194,11 @@ pub fn all_structures_listed() -> Array[Structure] {
 ///    because the Unicode stroke block covers the rest, so it can be
 ///    checked exhaustively.
 ///
+/// Supplement-plane leaves get a third, generated signal: the corpus marks a
+/// stroke by declining to decompose it (`#(HSg)`), so `stroke_glyphs.mbt`
+/// lists exactly those. The plane as a whole must *not* be treated as
+/// stroke material — see the comment at that test.
+///
 /// Fragments that share a shape with a real character (一 in 王, 凵 in 山)
 /// are deliberately *not* listed: they carry meaning of their own in other
 /// contexts, so treating them as strokes everywhere would misfile 王 as a
@@ -209,14 +214,18 @@ pub fn is_stroke_like(c : Char) -> Bool {
   if n >= 0x2E80 && n <= 0x2FDF {
     return true
   }
-  // CJK Unified Ideographs Extension B-G hold a scattering of stroke
-  // glyphs that Unicode only got round to encoding late, because the early
-  // stroke block was full. 𠃌 (U+200CC, the 横折钩 of 也 and 巴) is the one
-  // that matters in practice. Any Extension B+ character that shows up as
-  // an IDS leaf is, by construction, a component fragment rather than a
-  // character: the base block already holds every ideograph in daily use,
-  // and a decomposition is written with whatever glyph names the piece.
-  if n >= 0x20000 && n <= 0x323AF {
+  // Supplement-plane strokes. The corpus writes a stroke it cannot name as
+  // a bare glyph note (`#(HSg)`), and 21 characters in U+20000..U+323AF
+  // are exactly that: 𠃌 (the 横折钩 of 也 and 巴), 𠃊, 𠃍, 𠂆 and friends.
+  //
+  // This used to be `n >= 0x20000 && n <= 0x323AF` — the whole plane. That
+  // is wrong by a wide margin: 𥫗 (竹's top, 371 uses) and 𧾷 (足's side,
+  // 232 uses) are ordinary components with decompositions of their own
+  // (𧾷 is `⿱口止`), and so is 𫩏, the 口-shaped right part of 临. Calling
+  // them strokes made every character built from them look 独体 and
+  // misfiled 1,893 characters. The generated list in `stroke_glyphs.mbt`
+  // holds only the ones the corpus itself declines to decompose.
+  if is_supplementary_stroke(c) {
     return true
   }
   // Ideographs that are, functionally, strokes or non-standalone pieces.

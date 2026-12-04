@@ -1,0 +1,318 @@
+// Ideographic Description Sequences (IDS).
+//
+// An IDS is Unicode's way of writing down how a hanzi is built out of
+// smaller hanzi. There are twelve description characters, each naming a
+// *spatial relation* rather than a semantic one:
+//
+//     左右  ⿰  ⿱  ⿲  ⿳  ⿴  ⿵  ⿶  ⿷  ⿸  ⿹  ⿺  ⿻
+//     left-right, above-below, left-middle-right, above-middle-below,
+//     full surround, surround-from-above, surround-from-below,
+//     surround-from-left, surround-from-upper-left, surround-from-upper-right,
+//     surround-from-lower-left, overlay
+//
+// So 好 is `⿰女子` — "left 女, right 子". Nesting is allowed and is the
+// whole point: 照 is `⿱昭灬`, and 昭 is itself `⿰日召`, so the full tree
+// has three levels. This module parses that grammar into a tree, which is
+// what makes recursive questions answerable ("what is the third-level
+// component on the bottom-right of 盟?").
+//
+// The parser is deliberately strict: an IDS that does not type-check
+// against the grammar is reported as an error rather than best-effort
+// repaired, because callers (dictionary renderers, teaching tools) need to
+// know when their data is wrong.
+
+///|
+/// The twelve Unicode ideographic description characters, as a closed enum.
+///
+/// Modelling them as an enum rather than raw `Char` lets the compiler
+/// exhaustively check every place that has to handle "some spatial
+/// relation", and it makes the arity of each operator a property of the
+/// type rather than a lookup table.
+#derive(Eq, Debug)
+pub enum IdsOperator {
+  LeftRight // ⿰
+  AboveBelow // ⿱
+  LeftMiddleRight // ⿲
+  AboveMiddleBelow // ⿳
+  Surround // ⿴
+  SurroundFromAbove // ⿵
+  SurroundFromBelow // ⿶
+  SurroundFromLeft // ⿷
+  SurroundFromUpperLeft // ⿸
+  SurroundFromUpperRight // ⿹
+  SurroundFromLowerLeft // ⿺
+  Overlay // ⿻
+}
+
+///|
+pub impl Show for IdsOperator with fn to_string(self : IdsOperator) -> String {
+  match self {
+    LeftRight => "⿰"
+    AboveBelow => "⿱"
+    LeftMiddleRight => "⿲"
+    AboveMiddleBelow => "⿳"
+    Surround => "⿴"
+    SurroundFromAbove => "⿵"
+    SurroundFromBelow => "⿶"
+    SurroundFromLeft => "⿷"
+    SurroundFromUpperLeft => "⿸"
+    SurroundFromUpperRight => "⿹"
+    SurroundFromLowerLeft => "⿺"
+    Overlay => "⿻"
+  }
+}
+
+///|
+/// How many operands an operator takes: 2 for most, 3 for the
+/// left-middle-right and above-middle-below families.
+pub fn IdsOperator::arity(self : IdsOperator) -> Int32 {
+  match self {
+    LeftMiddleRight | AboveMiddleBelow => 3
+    _ => 2
+  }
+}
+
+///|
+/// The Chinese name of the relation, useful for teaching UIs and for
+/// generated documentation.
+pub fn IdsOperator::name_zh(self : IdsOperator) -> String {
+  match self {
+    LeftRight => "左右结构"
+    AboveBelow => "上下结构"
+    LeftMiddleRight => "左中右结构"
+    AboveMiddleBelow => "上中下结构"
+    Surround => "全包围结构"
+    SurroundFromAbove => "上包围结构"
+    SurroundFromBelow => "下包围结构"
+    SurroundFromLeft => "左包围结构"
+    SurroundFromUpperLeft => "左上包围结构"
+    SurroundFromUpperRight => "右上包围结构"
+    SurroundFromLowerLeft => "左下包围结构"
+    Overlay => "重叠结构"
+  }
+}
+
+///|
+/// Look up the operator for an ideographic description character.
+pub fn ids_operator_of(c : Char) -> IdsOperator? {
+  match c {
+    '⿰' => Some(LeftRight)
+    '⿱' => Some(AboveBelow)
+    '⿲' => Some(LeftMiddleRight)
+    '⿳' => Some(AboveMiddleBelow)
+    '⿴' => Some(Surround)
+    '⿵' => Some(SurroundFromAbove)
+    '⿶' => Some(SurroundFromBelow)
+    '⿷' => Some(SurroundFromLeft)
+    '⿸' => Some(SurroundFromUpperLeft)
+    '⿹' => Some(SurroundFromUpperRight)
+    '⿺' => Some(SurroundFromLowerLeft)
+    '⿻' => Some(Overlay)
+    _ => None
+  }
+}
+
+///|
+/// Whether `c` is one of the twelve description characters.
+///
+/// Worth knowing: these live at U+2FF0..U+2FFB, *below* U+3400, so they
+/// are not themselves ideographs. A parser that only validates "is a
+/// hanzi" would silently drop them.
+pub fn is_ids_operator(c : Char) -> Bool {
+  ids_operator_of(c) is Some(_)
+}
+
+///|
+/// A parsed IDS: either a leaf (a hanzi), a component, or an operator
+/// applied to its operands.
+///
+/// `Component` exists because some IDS use the "CJK radical" characters
+/// in U+2E80..U+2EFF and U+2F00..U+2FDF, which are not in the unified
+/// ideograph blocks but do appear as leaves in real Unihan data. Rejecting
+/// them would make the parser unusable on a large slice of the table.
+#derive(Eq, Debug)
+pub enum IdsNode {
+  Leaf(Han)
+  Component(Char)
+  Branch(IdsOperator, Array[IdsNode])
+}
+
+///|
+pub impl Show for IdsNode with fn to_string(self : IdsNode) -> String {
+  match self {
+    Leaf(h) => h.to_char().to_string()
+    Component(c) => c.to_string()
+    Branch(op, kids) => {
+      let buf = StringBuilder()
+      buf.write_string(Show::to_string(op))
+      for kid in kids {
+        buf.write_string(Show::to_string(kid))
+      }
+      buf.to_string()
+    }
+  }
+}
+
+///|
+/// Re-render a tree as its IDS string. Round-trips with `parse`.
+pub fn IdsNode::to_ids(self : IdsNode) -> String {
+  Show::to_string(self)
+}
+
+///|
+/// Parse an IDS string into a tree.
+///
+/// ```mbt nocheck
+/// let t = try @hanziglyph.parse_ids("⿰女子") catch { e => abort(e.to_string()) }
+/// inspect(t.to_ids(), content="⿰女子")
+/// ```
+pub fn parse_ids(s : String) -> IdsNode raise HanziError {
+  let chars = []
+  for c in s {
+    chars.push(c)
+  }
+  if chars.length() == 0 {
+    raise MalformedIds("empty sequence")
+  }
+  let pos : Ref[Int32] = Ref(0)
+  let node = parse_at(chars, pos)
+  // Every character must have been consumed.
+  if pos.val != chars.length() {
+    let where_ = pos.val.to_string()
+    raise MalformedIds(
+      "trailing characters after position " + where_ + " in " + s,
+    )
+  }
+  node
+}
+
+///|
+/// Recursive-descent step. `pos` is threaded by mutation through the
+/// caller's local, which keeps the signature small.
+fn parse_at(chars : Array[Char], pos : Ref[Int32]) -> IdsNode raise HanziError {
+  if pos.val >= chars.length() {
+    raise MalformedIds("unexpected end of sequence")
+  }
+  let c = chars[pos.val]
+  match ids_operator_of(c) {
+    Some(op) => {
+      pos.val += 1
+      let kids = []
+      for _ in 0..<op.arity() {
+        kids.push(parse_at(chars, pos))
+      }
+      Branch(op, kids)
+    }
+    None => {
+      pos.val += 1
+      if is_ideograph(c) {
+        Leaf({ cp: c, })
+      } else if is_radical_or_component(c) {
+        Component(c)
+      } else {
+        raise MalformedIds("unexpected character " + code_point_label(c))
+      }
+    }
+  }
+}
+
+///|
+/// Whether `c` is a CJK radical / component glyph that legitimately occurs
+/// as a leaf in IDS data but is not a unified ideograph.
+pub fn is_radical_or_component(c : Char) -> Bool {
+  let n = c.to_int()
+  // Kangxi Radicals
+  (n >= 0x2E80 && n <= 0x2EFF) ||
+  // CJK Radicals Supplement
+  (n >= 0x2F00 && n <= 0x2FDF) ||
+  // Ideographic Description Characters are handled separately, but
+  // including them here would let a malformed tree swallow them.
+  false
+}
+
+///|
+/// The immediate components of a tree, outermost relation first.
+///
+/// For a leaf or a component this is empty — "what is 女 made of" is not a
+/// question the IDS data answers, and pretending otherwise (by recursing
+/// into a different table) would mix two inconsistent sources.
+pub fn IdsNode::children(self : IdsNode) -> Array[IdsNode] {
+  match self {
+    Branch(_, kids) => kids
+    _ => []
+  }
+}
+
+///|
+/// The operator at this node, if it is a branch.
+pub fn IdsNode::operator(self : IdsNode) -> IdsOperator? {
+  match self {
+    Branch(op, _) => Some(op)
+    _ => None
+  }
+}
+
+///|
+/// Depth of the tree: 0 for a leaf, 1 for a flat decomposition.
+pub fn IdsNode::depth(self : IdsNode) -> Int32 {
+  match self {
+    Branch(_, kids) => {
+      let mut deepest = 0
+      for kid in kids {
+        let d = kid.depth()
+        if d > deepest {
+          deepest = d
+        }
+      }
+      deepest + 1
+    }
+    _ => 0
+  }
+}
+
+///|
+/// Every distinct leaf in the tree, in first-appearance order.
+///
+/// This is what a "which characters contain 口" index is built from. Order
+/// is preserved rather than sorted so that repeated calls are stable and
+/// the output is diffable.
+pub fn IdsNode::leaves(self : IdsNode) -> Array[Char] {
+  let out : Array[Char] = []
+  collect_leaves(self, out)
+  out
+}
+
+///|
+fn collect_leaves(node : IdsNode, out : Array[Char]) -> Unit {
+  match node {
+    Leaf(h) => {
+      let c = h.to_char()
+      if !out.contains(c) {
+        out.push(c)
+      }
+    }
+    Component(c) => if !out.contains(c) { out.push(c) }
+    Branch(_, kids) =>
+      for kid in kids {
+        collect_leaves(kid, out)
+      }
+  }
+}
+
+///|
+/// Count how many leaves the tree has in total, counting duplicates.
+///
+/// 品 is `⿱口⿰口口`, so it has 3 of them even though `leaves` returns 1.
+pub fn IdsNode::leaf_occurrences(self : IdsNode, target : Char) -> Int32 {
+  match self {
+    Leaf(h) => if h.to_char() == target { 1 } else { 0 }
+    Component(c) => if c == target { 1 } else { 0 }
+    Branch(_, kids) => {
+      let mut n = 0
+      for kid in kids {
+        n += kid.leaf_occurrences(target)
+      }
+      n
+    }
+  }
+}

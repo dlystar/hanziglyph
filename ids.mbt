@@ -82,6 +82,29 @@ pub fn IdsOperator::arity(self : IdsOperator) -> Int32 {
 }
 
 ///|
+/// Whether the operator puts one component *around* another, rather than
+/// beside or under it.
+///
+/// The distinction matters to the lexicographic classifier: a surrounding
+/// operator can be describing a real enclosure (凶 `⿶凵乂`) or merely how
+/// the strokes of a single unit meet (丑 `⿼ユ十`), and only this family is
+/// ambiguous in that way.
+pub fn IdsOperator::is_surrounding(self : IdsOperator) -> Bool {
+  match self {
+    Surround
+    | SurroundFromAbove
+    | SurroundFromBelow
+    | SurroundFromLeft
+    | SurroundFromUpperLeft
+    | SurroundFromUpperRight
+    | SurroundFromLowerLeft
+    | SurroundFromRight
+    | SurroundFromLowerRight => true
+    _ => false
+  }
+}
+
+///|
 /// The Chinese name of the relation, useful for teaching UIs and for
 /// generated documentation.
 pub fn IdsOperator::name_zh(self : IdsOperator) -> String {

@@ -371,6 +371,84 @@ pub fn is_single_unit_lexicographic(
   if all_leaves_are_strokes(tree) {
     return true
   }
+  // A surrounding operator has two readings, and which applies depends on
+  // both operands:
+  //
+  //   丑  `⿼ユ十`   stroke bracket, real fill    -> 独体字
+  //   勺  `⿹勹丶`   real bracket,   stroke fill  -> 独体字
+  //   旬  `⿹勹日`   real bracket,   real fill    -> 半包围结构
+  //   彪  `⿺虎彡`   real bracket,   stroke fill  -> 半包围结构
+  //   凶  `⿶凵乂`   bracket, real fill           -> 半包围结构
+  //
+  // Read off the table: when the bracket is a real character the operator
+  // is enclosing something and the character is a compound whatever the
+  // fill is (旬, 彪). When the bracket is only a stroke, the operator is
+  // describing how the strokes of one unit meet and the character is
+  // 独体字 (丑, 勺).
+  //
+  // 丑 is what motivated this. `⿼ユ十` has a real 十 inside, so the stroke
+  // test above fails and the radical count calls it a compound — but that
+  // 十 is just the two strokes of 丑 cut by the ユ bracket. 刃 么 乡 马 円
+  // 巴 丹 are the same shape.
+  match tree.operator() {
+    Some(op) =>
+      if op.is_surrounding() {
+        // A zero residual outranks everything here: it says the character
+        // *is* its radical, whatever its strokes do inside that glyph. 鹿
+        // is `⿸广⿱〢コ比` and does enclose a real 比, yet `kRSUnicode`
+        // files it as 鹿.0 and every dictionary calls it 独体字.
+        if radical_pos is Some(p) && p.residual() == 0 {
+          return true
+        }
+        let kids = tree.children()
+        if kids.length() >= 2 {
+          // Two questions, and a compound needs both answers positive.
+          //
+          // 1. Does the fill hold a real component? 勺 `⿹勹丶` and 旬
+          //    `⿹勹日` share a bracket and differ only here: 丶 is a
+          //    stroke, 日 is a component, so 勺 is 独体字 and 旬 is not.
+          // 2. Is the bracket a real character rather than a stroke? 刀
+          //    `⿹𠃌丿` and 旬 `⿹勹日` both have a real fill, but 𠃌 is a
+          //    stroke and 勹 is not.
+          //
+          // "Stroke" is read loosely in (2): `is_stroke_like` rejects 辶
+          // 廴 匚 冂 凵 冖 囗 because none stands alone, yet as the outer
+          // operand each is the shape doing the surrounding (边 达 巡 匠
+          // 匣 廷 建 同 冈 凶 幽 国 回 园), so a known bracket counts as
+          // real too.
+          let mut fill_is_real = false
+          for i in 1..<kids.length() {
+            if !only_stroke_material(kids[i]) {
+              fill_is_real = true
+            }
+          }
+          if !fill_is_real {
+            return true
+          }
+          let mut bracket_is_stroke = true
+          match kids[0] {
+            Leaf(h) =>
+              if !is_stroke_like(h.to_char()) ||
+                is_enclosure_bracket(h.to_char()) {
+                bracket_is_stroke = false
+              }
+            Component(c) =>
+              if !is_stroke_like(c) || is_enclosure_bracket(c) {
+                bracket_is_stroke = false
+              }
+            // A subtree bracket is composition rather than a stroke, but
+            // it is not an enclosure either: 为 is `⿵⿽力丶丶` and every
+            // dictionary calls it 单一结构. Hand it to the radical test.
+            Branch(_, _) => return true
+          }
+          if bracket_is_stroke {
+            return true
+          }
+          return false
+        }
+      }
+    None => ()
+  }
   match radical_pos {
     Some(p) =>
       // Zero residual strokes: the character is its own radical.
@@ -397,6 +475,88 @@ pub fn all_leaves_are_strokes(tree : IdsNode) -> Bool {
     }
   }
   true
+}
+
+///|
+/// The two radical-block glyphs that are full components, not fragments.
+///
+/// `is_stroke_like` treats all of U+2E80..U+2FDF as pieces, which is right
+/// for the fragments the corpus uses there (⺈ ⺊ ⺀ ⺕ ⺌ ⺆) but wrong for
+/// these two: `⺝` is 月 written as a radical and `⺼` is 肉. 有 is
+/// `⿸𠂇⺝` — a real 月 under a 2-stroke bracket, and every dictionary files
+/// it as 半包围结构. Reading ⺝ as a stroke made 有 独体字.
+fn is_radical_component(c : Char) -> Bool {
+  match c {
+    '\u{2E9D}' | '\u{2EBC}' => true // ⺝ 月, ⺼ 肉
+    _ => false
+  }
+}
+
+///|
+/// Whether a leaf is stroke material rather than a component.
+///
+/// `is_stroke_like` covers most of it, but two small gaps matter inside a
+/// surrounding operator. 丑 is `⿼ユ十` and 十 *is* a real character, yet
+/// here it is just the two strokes of 丑 cut by the ユ bracket; 刃
+/// (`⿹𠃌𬼀`) and 马 (`⿹𢎘一`) are the same. So the horizontal runs and the
+/// two stroke clusters are named explicitly.
+///
+/// 乂 is deliberately *not* here: 凶 `⿶凵乂` and 冈 `⿵冂乂` are real
+/// semi-enclosures and 乂 fills its bracket.
+fn is_stroke_material(c : Char) -> Bool {
+  if is_radical_component(c) {
+    return false
+  }
+  if is_stroke_like(c) {
+    return true
+  }
+  match c {
+    // Horizontal runs that read as a component only when they are one.
+    '一' | '二' | '三' | '十' | '丄' | '丅' => true
+    // Stroke clusters that stand in for strokes inside a bracket.
+    '厶' | '彡' => true
+    // 𬼀 (U+2CF00) fills the right side of 刃 and 訒. The corpus has no
+    // decomposition for it, so it never reached `stroke_glyphs`, but
+    // `kTotalStrokes` is 2 and it behaves as its strokes do.
+    '𬼀' => true
+    _ => false
+  }
+}
+
+///|
+/// Whether every leaf of `tree` is stroke material.
+fn only_stroke_material(tree : IdsNode) -> Bool {
+  for leaf in tree.leaves() {
+    if !is_stroke_material(leaf) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Whether `c` is a bracket that a component can sit inside.
+///
+/// These are the awkward ones: `is_stroke_like` rejects them because none
+/// is written on its own, yet as the *outer* operand of a surrounding
+/// operator each is the shape doing the surrounding — 辶 in 巡 边 达 (219
+/// characters), 匚 in 匠 匣 匪 (41), 廴 in 廷 建 (9), 冂 in 同 冈 网, 凵 in
+/// 凶 幽, 冖 in 写 冠, 囗 in 国 回 园. Position, not shape, decides the
+/// reading, which is why this cannot be folded into `is_stroke_like`.
+fn is_enclosure_bracket(c : Char) -> Bool {
+  match c {
+    '辶'
+    | '廴'
+    | '匚'
+    | '匸'
+    | '冂'
+    | '凵'
+    | '冖'
+    | '囗'
+    | '門'
+    | '门' => true
+    _ => false
+  }
 }
 
 ///|

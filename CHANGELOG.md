@@ -6,6 +6,47 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
+### Fixed
+
+- **A surrounding operator does not always mean a compound.** IDS uses
+  `⿴ ⿵ ⿶ ⿷ ⿸ ⿹ ⿺` for two different things: a component wrapping another
+  (旬 `⿹勹日`, 国 `⿴囗玉`), and the strokes of one unit meeting (丑
+  `⿼ユ十`, 刀 `⿹𠃌丿`). The classifier reported both as enclosures, so
+  丑 巨 久 已 刃 勺 勿 匀 匆 匕 么 乡 马 鸟 丹 丼 円 巴 were filed as
+  半包围结构 or 全包围结构 when every dictionary calls them 独体字.
+
+  Two questions now decide it, and a compound needs both: does the fill
+  hold a real component, and is the bracket a real character rather than a
+  stroke. 勺 `⿹勹丶` and 旬 `⿹勹日` share a bracket and differ only in the
+  fill; 刀 `⿹𠃌丿` and 旬 share a real fill and differ only in the bracket.
+
+  Two details were needed to make that work:
+
+  - `辶 廴 匚 冂 凵 冖 囗` are rejected by `is_stroke_like` (none is
+    written on its own) yet each surrounds when it is the outer operand —
+    辶 alone covers 219 characters (边 达 巡). `is_enclosure_bracket` names
+    them so position, not shape, decides the reading.
+  - `十 一 二 三 厶 彡 𬼀` are real characters or plain clusters that also
+    serve as strokes inside a bracket. 丑's 十 is the two strokes of 丑
+    cut by ユ, not a component; 乂 by contrast *is* a component, which is
+    why 凶 `⿶凵乂` stays 半包围结构.
+
+  A zero `kRSUnicode` residual still outranks all of it: 鹿 is
+  `⿸广⿱〢コ比` and does enclose a real 比, but it is filed as 鹿.0 and is
+  独体字 in every dictionary.
+
+  Consequence: 120 characters leave 半包围结构 and 全包围结构 for their
+  real class. 独体字 rises from 425 to 532. 班 衔 辨 辩 辫 leave 全包围
+  (they are left-middle-right; the `⿴` in their IDS is a geometry quirk
+  tracked separately).
+
+### Added
+
+- `IdsOperator::is_surrounding` reports whether an operator belongs to the
+  enclosure family, which is the only family where this ambiguity exists.
+
 ## [0.3.0] - 2026-12-04
 
 ### Fixed

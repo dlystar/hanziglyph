@@ -135,6 +135,7 @@ pub enum IdsOperator {
   SurroundFromLowerRight
 }
 pub fn IdsOperator::arity(Self) -> Int32
+pub fn IdsOperator::is_surrounding(Self) -> Bool
 pub fn IdsOperator::name_zh(Self) -> String
 pub impl Show for IdsOperator
 

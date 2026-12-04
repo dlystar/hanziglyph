@@ -357,7 +357,16 @@ test "the two new surrounding operators classify as semi-enclosing" {
   let index = @hanziglyph.load_builtin()
   let rec = index.get('为').unwrap()
   assert_eq(rec.ids.unwrap().to_ids(), "⿵⿽力丶丶")
-  assert_eq(Show::to_string(rec.structure().unwrap()), "半包围结构")
+  // 为 is 独体字, not 半包围结构: 汉典, 百度百科 and 康熙字典网 all list it
+  // as 单一/独体结构. The `⿵` here describes how the four strokes meet,
+  // not a component sitting inside a bracket — the interior is 丶 only.
+  // The *geometry* still reads as an enclosure, which is what
+  // `geometric_structure` is for.
+  assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
+  assert_eq(
+    Show::to_string(rec.geometric_structure().unwrap()),
+    "半包围结构",
+  )
   assert_eq(@hanziglyph.ids_operator_of('⿽').unwrap().arity(), 2)
   assert_eq(@hanziglyph.ids_operator_of('⿼').unwrap().arity(), 2)
 }
@@ -458,5 +467,80 @@ test "characters built on supplementary components classify as compounds" {
       Show::to_string(index.get(c).unwrap().structure().unwrap()),
       "独体字",
     )
+  }
+}
+
+///|
+test "a stroke bracket does not make a compound" {
+  // IDS uses surrounding operators for two different things: a component
+  // wrapping another (旬 `⿹勹日`), and the strokes of one unit meeting
+  // (丑 `⿼ユ十`). The bracket decides. Every character below has a
+  // stroke-shaped bracket and is 独体字 in 汉典 and 康熙字典.
+  let index = @hanziglyph.load_builtin()
+  let singles : Array[Char] = [
+    '丑', '巨', '久', '已', '刀', '刁', '刃', '勺', '勿', '匀', '匆',
+    '匕', '么', '乡', '入', '乃', '也', '习', '书', '马', '鸟', '丹',
+    '丼', '丌', '円', '巴', '山', '飞',
+  ]
+  for c in singles {
+    assert_eq(
+      Show::to_string(index.get(c).unwrap().structure().unwrap()),
+      "独体字",
+    )
+  }
+  // The complement: the same operators with a real bracket *are*
+  // enclosures, so these must not be swept up by the rule above.
+  let compounds : Array[(Char, String)] = [
+    ('凶', "半包围结构"),
+    ('冈', "半包围结构"),
+    ('句', "半包围结构"),
+    ('匈', "半包围结构"),
+    ('旬', "半包围结构"),
+    ('同', "半包围结构"),
+    ('周', "半包围结构"),
+    ('问', "半包围结构"),
+    ('病', "半包围结构"),
+    ('远', "半包围结构"),
+    ('句', "半包围结构"),
+    ('庄', "半包围结构"),
+    ('房', "半包围结构"),
+    ('虎', "半包围结构"),
+    ('庆', "半包围结构"),
+    ('边', "半包围结构"),
+    ('达', "半包围结构"),
+    ('巡', "半包围结构"),
+    ('匠', "半包围结构"),
+    ('匣', "半包围结构"),
+    ('廷', "半包围结构"),
+    ('建', "半包围结构"),
+    ('幽', "半包围结构"),
+    ('国', "全包围结构"),
+    ('回', "全包围结构"),
+    ('园', "全包围结构"),
+  ]
+  for pair in compounds {
+    let (c, want) = pair
+    assert_eq(Show::to_string(index.get(c).unwrap().structure().unwrap()), want)
+  }
+  // The bracket test has to be its own list rather than a reading of
+  // `is_stroke_like`, because the two groups disagree. 廴 匚 冂 凵 冖 are
+  // rejected as pieces (they have no standalone use) and 囗 is a real
+  // radical, yet all six surround when they are the outer operand.
+  for c in ['廴', '匚', '冂', '凵', '冖'] {
+    assert_true(@hanziglyph.is_stroke_like(c))
+  }
+  assert_true(!@hanziglyph.is_stroke_like('囗'))
+}
+
+///|
+test "a zero residual still outranks the surrounding operator" {
+  // 鹿 is `⿸广⿱〢コ比` and does enclose a real 比, but kRSUnicode files it
+  // as 鹿.0 — the character *is* its own radical. Dictionaries call it
+  // 独体字, and the residual count is the stronger signal.
+  let index = @hanziglyph.load_builtin()
+  for c in ['鹿', '风', '鸟'] {
+    let rec = index.get(c).unwrap()
+    assert_eq(rec.radical_pos.unwrap().residual(), 0)
+    assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
   }
 }

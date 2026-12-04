@@ -1,0 +1,11 @@
+.DS_Store
+_build/
+target/
+target
+.mooncakes/
+.moonagent/
+
+# Upstream data pulled for regeneration. Two files, ~22 MB, reproducible with
+# `python3 scripts/fetch_data.py data/upstream`. The generated output
+# (data_table.mbt) IS committed, so a fresh clone builds without network.
+data/upstream/

@@ -1,0 +1,7 @@
+// `text_segment_excceed` fires on any top-level segment past a few thousand
+// lines. `data_table.mbt` is a single 21,000-line array literal because that
+// is what makes it compile to static data instead of a startup loop, and
+// `///|` cannot split an array literal without ending it. The file is machine
+// written and machine read, so the warning's intent (don't hand-write files
+// this long) does not apply here.
+warnings = "-text_segment_excceed"

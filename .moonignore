@@ -1,0 +1,8 @@
+# What `moon publish` leaves out.
+#
+# The upstream inputs are reproducible and 22 MB, so they never ship. The
+# generator and the design notes do ship: a consumer who wants to know where
+# the 572 KB table came from can read the code that built it, and the whole
+# lot is ~50 KB against the table it explains.
+data/
+.github/

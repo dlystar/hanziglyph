@@ -666,3 +666,43 @@ test "a stroke fill keeps an above-below host out of it" {
     "全包围结构",
   )
 }
+
+///|
+test "interlocking under a borrowed operator stays a known limitation" {
+  // This test documents behaviour that is wrong by the dictionary and
+  // deliberately unfixed. 必 我 州 interlock the same way 也 东 中 do, but
+  // the corpus wrote them with `⿲` and `⿱` instead of `⿻`, so the
+  // outermost-operator test never sees them.
+  //
+  // It is pinned rather than fixed because no property of the leaves
+  // separates these from real compounds. 𠤎 is a stroke here and a real 匕
+  // in 化 叱 芲 齔; five candidate rules were tried against the whole table
+  // and every one of them misfiled hundreds of ordinary compounds. See
+  // Known limitations in CHANGELOG.md for the list. If a future upstream
+  // corpus fixes these rows, this test fails and should be deleted.
+  let index = @hanziglyph.load_builtin()
+  let cases : Array[(Char, String)] = [
+    ('必', "左中右结构"),
+    ('我', "上下结构"),
+    ('州', "左中右结构"),
+  ]
+  for pair in cases {
+    let rec = index.get(pair.0).unwrap()
+    assert_eq(Show::to_string(rec.structure().unwrap()), pair.1)
+  }
+  // 求 is the counterexample that shows the test is about the operator and
+  // not about the characters being hard: it interlock the same way, but
+  // `⿺` at the top sends it through the fill test, which gets it right.
+  assert_eq(
+    Show::to_string(index.get('求').unwrap().structure().unwrap()),
+    "独体字",
+  )
+  // And the characters the ⿻ rule already covers must keep working, or
+  // the limitation would have swallowed the fix it sits next to.
+  for c in ['也', '东', '中', '木', '七'] {
+    assert_eq(
+      Show::to_string(index.get(c).unwrap().structure().unwrap()),
+      "独体字",
+    )
+  }
+}

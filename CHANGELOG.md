@@ -300,6 +300,31 @@ decomposition, plus the 214 Kangxi radicals as a table.
 - A handful of single-unit misclassifications where the decomposition contains
   a real character: 巴 (radical 49.1, decomposes with 巳) and 王 (radical
   96.-1) are reported as composed.
+- 必 我 州 are reported as compounds (左中右, 上下, 左中右) although every
+  dictionary calls them 独体字. The corpus splits them across an operator
+  that does not describe their shape — 必 `⿲丶⿱丶𠤎丶` and 州 `⿲𬼀忄丨`
+  borrow `⿲`, 我 `⿱丿⿻亅𭟮` borrows `⿱` — and no local signal separates
+  them from real compounds. Five tests were tried against the whole table
+  and all failed:
+  - "every leaf is a stroke" — 必 我 州 contain 𠤎 𭟮 忄, none of which
+    `is_stroke_like` accepts; and relaxing that to "every leaf is a stroke
+    or a fragment" misfiles 木 王 土.
+  - "the leaves recursively decompose into strokes only" — true of 人 口
+    十 巴 力 刀 大 子 山 火 手 心 as well, which would make every character
+    built on them 独体字.
+  - "the leaf is outside the base block and decomposes into strokes" —
+    also true of 𥫗 and 𧾷, the two components whose recovery was the point
+    of 0.3.0.
+  - "every direct child is stroke material" — 93 candidates, including
+    第 算 箍 簋 蹒 韓.
+  - "the radical does not appear in the decomposition" — 8,474 characters,
+    of which only 132 are single-unit; the rest are ordinary radical
+    variants (亻 for 人, 氵 for 水) that the string test cannot see.
+
+  𠤎 shows why: it is a real 匕 in 化 叱 芲 齔 and a stroke in 必. The
+  distinction is not in the data, so it stays unfixed rather than being
+  special-cased. 求 `⿺⿻𬺰⿰冫⿱丿丶丶` is already correct — it happens to use
+  a surrounding operator, which the fill test resolves.
 - No stroke order and no glyph geometry. This is morphology, not rendering.
 
 [0.1.0]: https://github.com/dlystar/hanziglyph/releases/tag/v0.1.0

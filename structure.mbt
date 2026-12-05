@@ -431,6 +431,15 @@ pub fn is_single_unit_lexicographic(
   // This has to sit above the radical test because 东 is `1.4` and 包 is
   // `20.3`: the residual count sees material beside the radical and calls
   // them compounds, but they are the same strokes interlocking.
+  //
+  // Note that this fires on the *outermost* operator only, and that is not
+  // a shortcut: 必 `⿲丶⿱丶𠤎丶`, 我 `⿱丿⿻亅𭟮` and 州 `⿲𬼀忄丨` interlock
+  // just as hard but wear `⿲` and `⿱`, so they still come out composed.
+  // Making the test recursive would not help — the characters it would
+  // catch are the ones whose leaves include 𠤎 or 𭟮, and no property of
+  // those characters separates them from the other leaves. 𠤎 is a real 匕
+  // in 化 叱 芲 齔 and a stroke in 必. The five tests that were tried and
+  // failed are listed under Known limitations in CHANGELOG.md.
   if tree.operator() is Some(Overlay) {
     return true
   }

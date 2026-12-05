@@ -147,7 +147,7 @@ fn main {
 
   // 反过来查：所有由 口 组成的字。
   let with_kou = index.containing('口')
-  println(with_kou.length()) // 746
+  println(with_kou.length()) // 753
 }
 ```
 
@@ -369,7 +369,7 @@ CLI 就是同一个库加了一层命令界面：
 moon run cmd/main -- info 好          # 单字，全部字段
 moon run cmd/main -- decompose 想     # 树形视图，带结构名
 moon run cmd/main -- radical 38       # 女 部的 476 个字
-moon run cmd/main -- contains 女      # 把 女 当部件用的 480 个字
+moon run cmd/main -- contains 女      # 把 女 当部件用的 482 个字
 moon run cmd/main -- strokes 4        # 203 个四画字
 moon run cmd/main -- structure left-right
 moon run cmd/main -- radicals         # 214 部首表

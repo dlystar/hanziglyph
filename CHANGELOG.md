@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-05
+
+### Fixed
+
+- **Three example counts in the README were wrong.** `contains 口` prints
+  753 and `contains 女` prints 482, not 746 and 480. These are outputs
+  quoted verbatim next to the command that produces them, so anyone who
+  runs the command gets a different number than the doc promises. Same
+  class of defect as the stale "38 tests" fixed in 0.5.1: a figure that
+  looks authoritative and is not.
+
 ## [0.5.1] - 2026-12-05
 
 ### Added

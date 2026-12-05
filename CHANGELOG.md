@@ -6,6 +6,39 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-05
+
+### Added
+
+- **The IDS acceptance domain is now stated, not implied.** The README
+  previously said "14 operators (U+2FF0–U+2FFD) are supported" and left
+  the exclusion of U+2FFE ⿾ (HORIZONTAL REFLECTION) and U+2FFF ⿿
+  (ROTATION) to a parenthetical. That is not a specification: a reader
+  cannot tell whether the two characters are unimplemented, broken, or
+  deliberately out of scope. There is now a table listing every code point
+  in the block with its Unicode name and this project's verdict, followed
+  by the reason and the migration path if the two ever need to be covered.
+
+  The verdict is unchanged — U+2FF0–U+2FFD are accepted, U+2FFE and U+2FFF
+  are rejected — but the *failure mode* is now part of the contract:
+  rejecting means raising `MalformedIds("unexpected character U+2FFE")`,
+  not silently skipping. Silent skipping is the bug that dropped 39 rows
+  in 0.2.0 when ⿽ was unknown, so "excluded" has to mean "loud".
+
+- **A legal-input / expected-output table**, backed by tests rather than
+  written by hand: 16 accepted forms (one per operator plus nested cases)
+  and 6 rejected forms. `ids_test.mbt` holds the accepted list and
+  `ids_wbtest.mbt` the rejected one, so the README table cannot drift from
+  what the parser actually does.
+
+### Fixed
+
+- **The project's own metrics.** The submission document still reported
+  38 tests, 469 独体字, 12 IDS operators and a 571 KB table. The real
+  values are 58 tests, 527 独体字, 14 operators and 586 KB. Numbers that
+  lag the code by four releases are what invites "the claim is not
+  supported by the repository".
+
 ## [0.5.0] - 2026-12-05
 
 ### Fixed

@@ -11,9 +11,24 @@
 //     surround-from-lower-left, overlay, surround-from-right,
 //     surround-from-lower-right
 //
-// U+2FFE (horizontal reflection) and U+2FFF (rotation) are deliberately
-// absent: they are unary transforms with no second operand, so they do not
-// fit an operator whose defining property is its `arity()`.
+// The acceptance domain is exactly U+2FF0..U+2FFD, the fourteen composition
+// operators, and it is a documented contract rather than an accident: README
+// carries a table naming every code point in the block with this project's
+// verdict, and `ids_wbtest.mbt` asserts one representative per operator.
+//
+// U+2FFE (IDEOGRAPHIC DESCRIPTION CHARACTER HORIZONTAL REFLECTION) and
+// U+2FFF (... ROTATION) are outside it on purpose. Both are unary transforms
+// — they modify the single sequence that follows — so they have no second
+// operand and no place in an enum whose defining property is `arity()`. The
+// consequence callers care about is that they fail *loudly*: parsing one
+// raises `MalformedIds` naming the code point, rather than skipping it.
+// Silence is the dangerous outcome here; 0.2.0 lost 39 rows because an
+// unknown ⿽ simply made the decomposition vanish.
+//
+// U+31EF (IDEOGRAPHIC DESCRIPTION CHARACTER SUBTRACTION) in the CJK Strokes
+// block is unary for the same reason and is likewise not an operator. It is
+// still accepted as a *leaf*, because the corpus writes stroke pieces with
+// it and a leaf occupies no arity slot.
 //
 // So 好 is `⿰女子` — "left 女, right 子". Nesting is allowed and is the
 // whole point: 照 is `⿱昭灬`, and 昭 is itself `⿰日召`, so the full tree

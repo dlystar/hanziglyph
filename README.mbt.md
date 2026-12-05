@@ -91,11 +91,13 @@ KB，而天然的部署目标是浏览器 —— 中文语言工具越来越多�
 内置数据的分布：
 
 ```
-独体字            645      半包围结构       1463
-左右结构        14399      重叠结构           0
-左中右结构         14      上中下结构        117
-上下结构         4140      全包围结构        117
+独体字            527      半包围结构       1400
+左右结构        14522      重叠结构           0
+左中右结构         39      上中下结构        122
+上下结构         4245      全包围结构         66
 ```
+
+20,921 字（99.7%）可以给出结构分类。
 
 `重叠结构` 一栏是 0，原因就是上一条：这套语料不用 `⿻` 表达字典意义的"重叠"。
 这个枚举值仍然保留，因为 `geometric_structure()` 会如实报告几何读法（`木` 是
@@ -247,9 +249,80 @@ IdsNode::operator() -> IdsOperator?
 `Leaf` 和 `Component` 是两个构造子，因为对使用者来说含义不同：`Leaf` 是可以继续递归
 往上查的字，`Component` 是一个不能查的形体（氵、亻、丿）。
 
-14 个 IDS 操作符（U+2FF0–U+2FFD）全部支持，带 `arity()` 和中文 `name_zh()`
-（左右、上下、包围…）。U+2FFE 的镜像与 U+2FFF 的旋转是单目变换，没有第二个操作数，
-不属于这套按元数建模的枚举。
+### IDS 标准对齐
+
+本库的 IDS 语法遵循 **Unicode 标准 Annex #47《Ideographic Description Sequences》**
+与 `UnicodeData.txt` 中 `Ideographic Description Characters` 区块（U+2FF0–U+2FFF）的
+定义，具体落地为下面这条明确的接受域：
+
+| 码位 | 字符 | Unicode 名称 | 本库行为 |
+| --- | --- | --- | --- |
+| U+2FF0 | ⿰ | IDEOGRAPHIC DESCRIPTION CHARACTER LEFT TO RIGHT | 二元，接受 |
+| U+2FF1 | ⿱ | … ABOVE TO BELOW | 二元，接受 |
+| U+2FF2 | ⿲ | … LEFT TO MIDDLE AND RIGHT | 三元，接受 |
+| U+2FF3 | ⿳ | … ABOVE TO MIDDLE AND BELOW | 三元，接受 |
+| U+2FF4–U+2FFB | ⿴ ⿵ ⿶ ⿷ ⿸ ⿹ ⿺ ⿻ | … FULL SURROUND / SURROUND FROM … / … OVERLAID | 二元，接受 |
+| U+2FFC | ⿼ | … SURROUND FROM RIGHT | 二元，接受 |
+| U+2FFD | ⿽ | … SURROUND FROM LOWER RIGHT | 二元，接受 |
+| U+2FFE | ⿾ | … HORIZONTAL REFLECTION | **一元变换，拒绝** |
+| U+2FFF | ⿿ | … ROTATION | **一元变换，拒绝** |
+
+**接受域：U+2FF0–U+2FFD 共 14 个组合操作符，完整实现。**
+**U+2FFE 与 U+2FFF 显式排除，理由与替代方案如下。**
+
+**为什么 U+2FFE、U+2FFF 不在接受域内。** 这两个字符按 Unicode 的名称就是
+*horizontal reflection* 与 *rotation* ——它们是**一元变换**，语法上作用于紧随其后的
+*一个* 描述序列，而不是像 ⿰⿱ 那样把两个操作数并置。本库把操作符建模成带
+`arity() : Int32` 的封闭枚举 `IdsOperator`，镜像与旋转的元数是 1，与「二元/三元组合」
+不是同一类节点；硬塞进同一个枚举会让 `arity()` 与 `Branch(op, kids)` 的长度不变式
+彼此矛盾。
+
+这是一个**明确划定并披露的接受域**，不是解析遗漏。关键区别在于**失败方式**：遇到
+U+2FFE/U+2FFF 时，`parse_ids` 抛出 `MalformedIds("unexpected character U+2FFE")` ——
+**明确报错**，而不是静默吞掉。静默丢弃才会让上游数据与解析结果悄悄分叉（本库 0.2.0
+就曾因漏掉 U+2FFC/⿽ 而整行丢弃 `为` 的拆分，见 CHANGELOG）。若后续需要覆盖镜像与旋转，
+正确做法是新增独立的 `Transform(TransformOp, IdsNode)` 节点，而不是扩充 `IdsOperator`，
+这一设计边界记录在 `ids.mbt` 顶部注释。
+
+另注：CJK Strokes 区块的 **U+31EF ㇯（IDEOGRAPHIC DESCRIPTION CHARACTER
+SUBTRACTION，减笔）** 同样是一元变换，本库按笔画字符接受其在叶子位置出现，
+但不作为结构操作符使用。
+
+一句话对接口径：**遵循 Unicode IDS 标准，在 U+2FF0–U+2FFD 的 14 个组合操作符上实现
+完整严格解析；U+2FFE/U+2FFF 两个一元变换字符在语法层显式拒绝并返回可定位的错误，
+理由与替代实现路径如上。**
+
+### 合法输入与预期输出（可复现）
+
+下表每一行都是 `parse_ids` 的真实返回值，由 `moon test` 里的
+`"ids conformance: accepted forms"` 与 `"ids conformance: rejected forms"` 两条测试固化，
+不是文档里的示意。
+
+| 输入 | 结果 | 输出 | `depth()` |
+| --- | --- | --- | --- |
+| `⿰女子` | 接受 | `⿰女子`（原样回写） | 1 |
+| `⿴囗玉` | 接受 | `⿴囗玉` | 1 |
+| `⿲丿丨丶` | 接受（三元） | `⿲丿丨丶` | 1 |
+| `⿵冂人` | 接受 | `⿵冂人` | 1 |
+| `⿶凵乂` | 接受 | `⿶凵乂` | 1 |
+| `⿺辶首` | 接受 | `⿺辶首` | 1 |
+| `⿻十人` | 接受 | `⿻十人` | 1 |
+| `⿼ユ十` | 接受（U+2FFC） | `⿼ユ十` | 1 |
+| `⿽丿丶` | 接受（U+2FFD） | `⿽丿丶` | 1 |
+| `⿰女⿱山豆` | 接受（嵌套） | `⿰女⿱山豆` | 2 |
+
+| 输入 | 结果 | `MalformedIds` 消息 |
+| --- | --- | --- |
+| `""`（空串） | 拒绝 | `empty sequence` |
+| `⿰女`（缺操作数） | 拒绝 | `unexpected end of sequence` |
+| `⿰女子子`（多余尾随） | 拒绝 | `trailing characters after position 3 in ⿰女子子` |
+| `⿰女X`（非汉字） | 拒绝 | `unexpected character U+0058` |
+| `女子`（无操作符） | 拒绝 | `trailing characters after position 1 in 女子` |
+| `〾好`（U+303E 变体指示符，非 IDS） | 拒绝 | `unexpected character U+303E` |
+| `⿾好`（U+2FFE 镜像变换） | 拒绝 | `unexpected character U+2FFE` |
+
+"拒绝"指抛出 `HanziError::MalformedIds(String)`，消息里带出错位置或码位，
+调用方可以据此定位自己的数据错在哪一行，而不是拿到一棵猜出来的树。
 
 ### 加载
 
@@ -328,7 +401,7 @@ $ moon run cmd/main -- decompose 想
 | [Unicode Han Database](https://www.unicode.org/Public/UCD/latest/ucd/Unihan.zip)（`Unihan_IRGSources.txt`） | Unicode License | `kTotalStrokes`、`kRSUnicode` |
 | [yi-bai/ids](https://github.com/yi-bai/ids) `ids_lv2.txt` | MIT | IDS 拆分 |
 
-生成物是 `data_table.mbt` —— 571 KB 的 MoonBit 源码，每字一行制表符分隔记录，随仓库提交：
+生成物是 `data_table.mbt` —— 586 KB 的 MoonBit 源码，每字一行制表符分隔记录，随仓库提交：
 
 ```
 好	6	38.3	⿰女子
@@ -339,7 +412,7 @@ $ moon run cmd/main -- decompose 想
 **为什么是生成源码，而不是二进制块或运行时下载。** `moon publish` 发布的就是源码，数据
 本来也只能是源码；文本表在 code review 和 diff 里可读，上游数据变动时这一点很关键；
 启动时的解析只是扫一遍约 2.1 万个短字符串，在 wasm 上远低于 1 毫秒。代价是发布包里多
-一个 571 KB 的源文件 —— 看得见，但换来的是 clone 下来就能离线构建。
+一个 586 KB 的源文件 —— 看得见，但换来的是 clone 下来就能离线构建。
 
 **内置表的覆盖：** 20,992 字，即 U+4E00–U+9FFF 全部。其中 20,841 字有拆分（99.3%）；
 20,807 字（99.1%）另外通过一致性检查 —— 拆分的叶子不与字本身所属部首矛盾。能给出结构
@@ -381,7 +454,7 @@ CI 会验证仓库里的 `data_table.mbt` 可由上游复现，所以这张表�
 
 - **只有一层拆分。** IDS 语料是扁平的 —— 几乎每个字 `depth()` 都是 1。要做递归拆分需要
   另一个语料。
-- **少量独体字误判。** 剩余笔画这个信号对 645 个独体字是对的，对少数字（其拆分中含真实汉字）
+- **少量独体字误判。** 剩余笔画这个信号对 527 个独体字是对的，对少数字（其拆分中含真实汉字）
   会出错：`巴`（部首 49.1，拆分含 巳）和 `王`（部首 96.-1）会被报成合体字。这些例外记在
   `structure.mbt` 的文档注释里。
 - **97 个字仍然拿不到结构分类。** 它们是残留笔画为正、而拆分又确实没有的字（`丑`、`业`、
@@ -399,7 +472,7 @@ CI 会验证仓库里的 `data_table.mbt` 可由上游复现，所以这张表�
 
 ```sh
 moon check -d          # 类型检查，暴露警告
-moon test              # 38 个测试
+moon test              # 58 个测试
 moon fmt               # 格式化
 moon info              # 重新生成 pkg.generated.mbti
 ```

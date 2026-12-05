@@ -544,3 +544,70 @@ test "a zero residual still outranks the surrounding operator" {
     assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
   }
 }
+
+///|
+test "a left-right host turns ⿴ into left-middle-right" {
+  // `⿴` normally means "wraps on all four sides" (国 `⿴囗玉`). The
+  // corpus also borrows it where the host is already left-right and the
+  // third piece sits in the gap: 班 `⿴玨𬼀` (玨 = ⿰王王), 衔 `⿴行钅`
+  // (行 = ⿰彳亍), 辨 `⿴辡𬼀` (辡 = ⿰辛辛). No IDS operator spells
+  // "left-middle-right with a default middle", so this is what it looks
+  // like instead.
+  //
+  // The five below are the characters that were wrong: each has a stroke
+  // in the middle, so the fill test called it 独体字 and the geometric
+  // classifier called it 全包围结构. Neither is right — they are
+  // left-middle-right in every dictionary.
+  let index = @hanziglyph.load_builtin()
+  let cases : Array[(Char, String)] = [
+    ('班', "左中右结构"),
+    ('衔', "左中右结构"),
+    ('辨', "左中右结构"),
+    ('辩', "左中右结构"),
+    ('辫', "左中右结构"),
+  ]
+  for pair in cases {
+    let rec = index.get(pair.0).unwrap()
+    assert_eq(Show::to_string(rec.structure().unwrap()), pair.1)
+    // The geometric reading has to agree: `geometric_structure` skips the
+    // 独体字 correction but still has to know that this ⿴ is not an
+    // enclosure, or the two answers would name different shapes.
+    assert_eq(
+      Show::to_string(rec.geometric_structure().unwrap()),
+      "左中右结构",
+    )
+  }
+
+  // Every host the generator found, not just the ones that were wrong.
+  // 瓣 辦 辧 辬 fill the middle with a real component and used to be
+  // classified 全包围结构; 術 衖 衞 and friends are the same shape.
+  for
+    c in [
+      '瓣', '辦', '辧', '辬', '弻', '術', '衖', '衒', '衠', '銜', '鵆',
+    ] {
+    let rec = index.get(c).unwrap()
+    assert_eq(Show::to_string(rec.structure().unwrap()), "左中右结构")
+  }
+}
+
+///|
+test "a non-left-right host leaves ⿴ as an enclosure" {
+  // The complement. 囗 has no decomposition at all and is not left-right,
+  // so 国 园 回 固 囚 stay fully surrounded. This is the case that would
+  // break if the rule read the operator instead of the host.
+  let index = @hanziglyph.load_builtin()
+  for c in ['国', '园', '回', '固', '囚', '困', '围'] {
+    let rec = index.get(c).unwrap()
+    assert_eq(Show::to_string(rec.structure().unwrap()), "全包围结构")
+  }
+  // And the generator must not have swept in 衣 (its own decomposition is
+  // `⿱亠𧘇`, above-below) or 西 (`⿱一𠁤`): 哀 衰 衷 keep whatever class
+  // their own shape deserves rather than becoming left-middle-right.
+  assert_true(!@hanziglyph.is_left_right_enclosure_host('衣'))
+  assert_true(!@hanziglyph.is_left_right_enclosure_host('西'))
+  assert_true(!@hanziglyph.is_left_right_enclosure_host('囗'))
+  for c in ['哀', '衰', '衷'] {
+    let rec = index.get(c).unwrap()
+    assert_true(Show::to_string(rec.structure().unwrap()) != "左中右结构")
+  }
+}

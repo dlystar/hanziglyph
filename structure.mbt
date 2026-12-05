@@ -43,6 +43,25 @@ pub impl Show for Structure with fn to_string(self : Structure) -> String {
 }
 
 ///|
+/// Whether a tree's first operand is a left-right character.
+///
+/// Only meaningful for `⿴`, where it separates the enclosure reading
+/// (国 `⿴囗玉`) from the borrowed left-middle-right one (班 `⿴玨𬼀`).
+/// A subtree or a branch in that position has no character of its own,
+/// so the question does not arise and the answer is `false`.
+fn outer_is_left_right_host(tree : IdsNode) -> Bool {
+  match tree.children() {
+    [] => false
+    kids =>
+      match kids[0] {
+        Leaf(h) => is_left_right_enclosure_host(h.to_char())
+        Component(c) => is_left_right_enclosure_host(c)
+        Branch(_, _) => false
+      }
+  }
+}
+
+///|
 /// Classify a parsed IDS tree.
 ///
 /// The rule is deliberately shallow — only the outermost operator decides
@@ -69,7 +88,19 @@ pub fn classify(tree : IdsNode) -> Structure {
         LeftMiddleRight => LeftMiddleRight
         AboveBelow => AboveBelow
         AboveMiddleBelow => AboveMiddleBelow
-        Surround => FullSurround
+        // `⿴` has three readings in this corpus and only one is an
+        // enclosure. When the outer operand is itself left-right it is
+        // already using both horizontal slots, so what is written inside
+        // it is a middle component, not a wrapped one — the corpus wrote
+        // `⿴` because IDS has no "left-middle-right with a default
+        // middle" operator. See `enclosing_hosts.mbt` for which hosts
+        // qualify and why 衣 and 囗 do not.
+        Surround =>
+          if outer_is_left_right_host(tree) {
+            LeftMiddleRight
+          } else {
+            FullSurround
+          }
         SurroundFromAbove
         | SurroundFromBelow
         | SurroundFromLeft
@@ -393,6 +424,15 @@ pub fn is_single_unit_lexicographic(
   match tree.operator() {
     Some(op) =>
       if op.is_surrounding() {
+        // A `⿴` whose host is left-right is not an enclosure at all: it
+        // is the corpus's spelling of a left-middle-right character,
+        // because IDS has no operator for "two halves plus a bit in the
+        // middle". 班 `⿴玨𬼀` has a stroke 𬼀 inside, which the fill test
+        // below reads as "no real component" and calls 独体字 — right
+        // for an enclosure, wrong here. The host decides it first.
+        if op == Surround && outer_is_left_right_host(tree) {
+          return false
+        }
         // A zero residual outranks everything here: it says the character
         // *is* its radical, whatever its strokes do inside that glyph. 鹿
         // is `⿸广⿱〢コ比` and does enclose a real 比, yet `kRSUnicode`

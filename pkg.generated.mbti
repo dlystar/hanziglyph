@@ -28,6 +28,8 @@ pub fn is_ideograph(Char) -> Bool
 
 pub fn is_ids_operator(Char) -> Bool
 
+pub fn is_left_right_enclosure_host(Char) -> Bool
+
 pub fn is_radical_or_component(Char) -> Bool
 
 pub fn is_single_unit(IdsNode) -> Bool

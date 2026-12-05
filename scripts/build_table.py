@@ -232,6 +232,46 @@ def collect_stroke_glyphs(path):
     return strokes
 
 
+def collect_left_right_enclosure_hosts(rows):
+    """Return the outer operands of `⿴` that are themselves left-right.
+
+    `⿴` normally means "X wraps Y on all four sides" (国 `⿴囗玉`). The
+    corpus also borrows it for a third reading, one it has no operator
+    for: a left-right host with a small part tucked into the middle.
+
+        班 `⿴玨𬼀`   玨 is `⿰王王`   -> left-middle-right
+        衔 `⿴行钅`   行 is `⿰彳亍`   -> left-middle-right
+        辨 `⿴辡𬼀`   辡 is `⿰辛辛`   -> left-middle-right
+
+    The reading is decidable from the host alone: a host that is itself
+    left-right already fills both horizontal slots, so anything written
+    inside it can only sit in the gap between them. That distinguishes
+    these from 哀 `⿴衣口` (衣 is `⿱亠𧘇`, so 口 sits *under* it) and from
+    the true enclosures in `囗`, which are not left-right at all.
+
+    Returning the whole set rather than the four characters that need it
+    today keeps the rule honest: it is a property of the decomposition,
+    not a list of exceptions, so a future upstream change that writes
+    another left-right host shows up as a diff here.
+    `rows` holds packed table lines (`char \t strokes \t radical \t ids`),
+    so each one is split before the IDS field can be read.
+    """
+    parsed = [row.split("\t") for row in rows]
+    decomposition = {f[0]: f[3] for f in parsed if len(f) == 4 and f[3] != "-"}
+    hosts = set()
+    for fields in parsed:
+        if len(fields) != 4:
+            continue
+        ids = fields[3]
+        if not ids.startswith("⿴") or len(ids) < 2:
+            continue
+        host = ids[1]
+        host_ids = decomposition.get(host, "")
+        if host_ids.startswith("⿰"):
+            hosts.add(ord(host))
+    return hosts
+
+
 def sanitize(ids_string):
     """Reject IDS that would need characters outside the parser's alphabet.
 
@@ -318,6 +358,46 @@ def write_stroke_glyphs(codes, out_path):
         handle.write(content)
 
 
+def write_left_right_enclosure_hosts(codes, out_path):
+    """Emit the left-right `⿴` hosts as a MoonBit source file.
+
+    Same reasoning as `write_stroke_glyphs`: this is data about how the
+    corpus spells things, so it belongs in a generated file that moves
+    with the corpus rather than in a hand-written match arm.
+    """
+    items = "".join("  '\\u{{{:X}}}',\n".format(code) for code in sorted(codes))
+    content = (
+        "// GENERATED FILE - do not edit by hand.\n"
+        "//\n"
+        "// Produced by `scripts/build_table.py` from ids_lv2.txt.\n"
+        "//\n"
+        "// Outer operands of `⿴` that are themselves left-right characters.\n"
+        "// The corpus uses `⿴` for three different shapes and only one of\n"
+        "// them is an enclosure, which is why the operator alone cannot\n"
+        "// decide the class.\n"
+        "\n"
+        "///|\n"
+        "/// Left-right characters the corpus uses as a `⿴` outer operand.\n"
+        "///\n"
+        "/// 行 `⿰彳亍`, 辡 `⿰辛辛`, 玨 `⿰王王`, 弜 `⿰弓弓`. Nothing else\n"
+        "/// in the corpus is both: 衣 is `⿱亠𧘇` and 囗 has no decomposition\n"
+        "/// at all, so neither is listed.\n"
+        "let left_right_enclosure_hosts : Array[Char] = [\n" + items + "]\n"
+        "\n"
+        "///|\n"
+        "/// Whether `c` fills both horizontal slots on its own.\n"
+        "///\n"
+        "/// Used by `classify` and `is_single_unit_lexicographic` to read an\n"
+        "/// ambiguous `⿴`: a host that is left-right cannot wrap anything,\n"
+        "/// so whatever is written inside it is a middle component.\n"
+        "pub fn is_left_right_enclosure_host(c : Char) -> Bool {\n"
+        "  left_right_enclosure_hosts.contains(c)\n"
+        "}\n"
+    )
+    with io.open(out_path, "w", encoding="utf-8") as handle:
+        handle.write(content)
+
+
 def build(upstream_dir, out_path):
     strokes, positions = parse_unihan(
         os.path.join(upstream_dir, "Unihan_IRGSources.txt")
@@ -397,12 +477,18 @@ let raw_rows : Array[String] = [
     )
     write_stroke_glyphs(stroke_glyphs, os.path.join(os.path.dirname(out_path), "stroke_glyphs.mbt"))
 
+    left_right_hosts = collect_left_right_enclosure_hosts(rows)
+    write_left_right_enclosure_hosts(
+        left_right_hosts, os.path.join(os.path.dirname(out_path), "enclosing_hosts.mbt")
+    )
+
     print("rows written        : {}".format(len(rows)))
     print("with IDS            : {}".format(with_decomposition))
     print("skipped, no strokes : {}".format(skipped_no_strokes))
     print("skipped, no radical : {}".format(skipped_no_radical))
     print("skipped, odd IDS    : {}".format(skipped_ids))
     print("stroke glyphs       : {}".format(len(stroke_glyphs)))
+    print("left-right hosts    : {}".format(len(left_right_hosts)))
     print("output              : {}".format(out_path))
 
 

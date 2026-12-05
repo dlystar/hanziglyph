@@ -6,6 +6,50 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
+### Fixed
+
+- **A `⿴` whose host is left-right is not an enclosure.** `⿴` normally
+  means "wraps the fill on all four sides" (国 `⿴囗玉`, 回 `⿴囗口`). The
+  corpus also borrows it for a shape IDS has no operator for: a host that
+  already fills both horizontal slots, with a third piece tucked into the
+  gap between them.
+
+      班 `⿴玨𬼀`   玨 is `⿰王王`
+      衔 `⿴行钅`   行 is `⿰彳亍`
+      辨 `⿴辡𬼀`   辡 is `⿰辛辛`
+      弻 `⿴弜㐁`   弜 is `⿰弓弓`
+
+  Both classifiers read the operator and got this wrong in opposite
+  directions. `is_single_unit_lexicographic` saw a stroke in the middle
+  (𬼀 钅 讠 纟) and called the character 独体字 — correct for an enclosure,
+  but these are not enclosures. `classify` reported the geometry as
+  全包围结构. 班 衔 辨 辩 辫 were filed as 独体字; 瓣 辦 辧 辬 and the 行
+  group (術 衖 衒 衠 銜 鵆 衞 衟 …) as 全包围结构.
+
+  The host settles it without looking at the fill. A character that is
+  itself left-right has no space left to wrap anything, so whatever is
+  written inside it must be a middle component. The set of such hosts in
+  the corpus is four characters — 行 辡 玨 弜 — and it comes from the data
+  rather than from a table of exceptions: `scripts/build_table.py` now
+  emits `enclosing_hosts.mbt` by collecting every `⿴` outer operand whose
+  own decomposition starts with `⿰`. A future upstream change that writes
+  another left-right host shows up as a diff in the generated file.
+
+  Two neighbours are deliberately unaffected:
+
+  - 囗 has no decomposition and is not left-right, so 国 园 回 固 囚 困 围
+    stay 全包围结构 — the case that would break if the rule read the
+    operator instead of the host.
+  - 衣 is `⿱亠𧘇` (above-below) and 西 is `⿱一𠁤`, so 哀 衰 衷 and the
+    rest of the 衣 group keep their own class.
+
+  Consequence: 左中右结构 rises from 18 to 39, 全包围结构 falls from 106
+  to 90, 独体字 falls from 532 to 527. 21 characters change class; the
+  16 that leave 全包围结构 were already compounds, only the label was
+  wrong.
+
 ## [0.4.0] - 2026-12-04
 
 ### Fixed

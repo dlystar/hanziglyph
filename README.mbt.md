@@ -253,7 +253,11 @@ IdsNode::operator() -> IdsOperator?
 
 本库的 IDS 语法遵循 **Unicode 标准 Annex #47《Ideographic Description Sequences》**
 与 `UnicodeData.txt` 中 `Ideographic Description Characters` 区块（U+2FF0–U+2FFF）的
-定义，具体落地为下面这条明确的接受域：
+定义，具体落地为下面这条明确的接受域。
+
+> 这 16 个字符不在普通中文字体的常用覆盖范围内。macOS 上 **Hiragino Sans GB** 完整
+> 覆盖全部 16 个；多数其它系统字体只覆盖前 12 个，U+2FFC–U+2FFF 会显示为空白或
+> 带叉方框。下表按码位逐行列出，**请以码位列为准**。
 
 | 码位 | 字符 | Unicode 名称 | 本库行为 |
 | --- | --- | --- | --- |
@@ -280,7 +284,7 @@ IdsNode::operator() -> IdsOperator?
 这是一个**明确划定并披露的接受域**，不是解析遗漏。关键区别在于**失败方式**：遇到
 U+2FFE/U+2FFF 时，`parse_ids` 抛出 `MalformedIds("unexpected character U+2FFE")` ——
 **明确报错**，而不是静默吞掉。静默丢弃才会让上游数据与解析结果悄悄分叉（本库 0.2.0
-就曾因漏掉 U+2FFC/⿽ 而整行丢弃 `为` 的拆分，见 CHANGELOG）。若后续需要覆盖镜像与旋转，
+就曾因漏掉 U+2FFD 而整行丢弃 `为` 的拆分，见 CHANGELOG）。若后续需要覆盖镜像与旋转，
 正确做法是新增独立的 `Transform(TransformOp, IdsNode)` 节点，而不是扩充 `IdsOperator`，
 这一设计边界记录在 `ids.mbt` 顶部注释。
 
@@ -425,8 +429,8 @@ $ moon run cmd/main -- decompose 想
 上游一直都有记录，只是被两道过滤整条丢掉了。
 
 - 一道拒绝含 `{` 或 `#` 的串，那些确实是占位符或裸笔顺，该丢；
-- 另一道要求所有字符都在解析器字母表里，而字母表漏了两类合法的东西：`⿼`/`⿽`
-  两个标准 IDS 操作符（`为` 写作 `⿵⿽力丶丶`），以及 U+31C0–31EF 的笔画符号块
+- 另一道要求所有字符都在解析器字母表里，而字母表漏了两类合法的东西：U+2FFC、U+2FFD
+  两个标准 IDS 操作符（`为` 写作 `⿵[U+2FFD]力丶丶`），以及 U+31C0–31EF 的笔画符号块
   （`九` 写作 `⿻丿㇈`）。`[1:]` `[:-1]` `[.,]` 这类**位置修饰**也一并剥掉了 ——
   它们记录的是"用部件的哪一笔"，不改变结构关系。
 

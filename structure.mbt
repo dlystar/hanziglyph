@@ -43,21 +43,72 @@ pub impl Show for Structure with fn to_string(self : Structure) -> String {
 }
 
 ///|
-/// Whether a tree's first operand is a left-right character.
+/// Whether anything written inside a bracket is a real component.
 ///
-/// Only meaningful for `⿴`, where it separates the enclosure reading
-/// (国 `⿴囗玉`) from the borrowed left-middle-right one (班 `⿴玨𬼀`).
+/// The operands after the first are the fill. 勺 `⿹勹丶` fills with a
+/// stroke, 旬 `⿹勹日` with a component; 酉 `⿴西一` and 哀 `⿴衣口` are the
+/// same pair one operator over. Both `enclosure_class` and
+/// `is_single_unit_lexicographic` need this answer, so it lives here
+/// rather than being spelled out at each call site.
+fn fill_is_real(kids : Array[IdsNode]) -> Bool {
+  for i in 1..<kids.length() {
+    if !only_stroke_material(kids[i]) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// The structural class a `⿴` really stands for, read from its outer
+/// operand.
+///
+/// `⿴` is the corpus's catch-all for "something is written into a host",
+/// and the host says which kind:
+///
+///   国 `⿴囗玉`   囗 is not a compound        -> 全包围结构
+///   班 `⿴玨𬼀`   玨 is `⿰王王`              -> 左中右结构
+///   哀 `⿴衣口`   衣 is `⿱亠𧘇`              -> 上下结构
+///
+/// A host that is itself left-right has already filled both horizontal
+/// slots, so the piece inside it sits *between* them; a host that is
+/// above-below has filled top and bottom, so the piece sits *between
+/// those*. Neither host is wrapping anything, which is why 囗 — which has
+/// no decomposition and is therefore neither — keeps the enclosure
+/// reading. See `enclosing_hosts.mbt` for the hosts themselves.
+///
+/// The above-below reading has one extra condition, and it is the
+/// difference between 哀 and 酉. 衣's halves genuinely separate around
+/// the fill (哀 `⿴衣口` encloses a real 口), but 西's do not: 酉
+/// `⿴西一` is 西 cut by a stroke, which is the same shape as 丑
+/// `⿼ユ十` and is a 独体字. So the fill has to hold a real component
+/// before the host's own split means anything. The left-right reading
+/// needs no such test — a stroke between 辡's two 辛 still sits between
+/// them, and 辨 is 左中右结构 for exactly that reason.
+///
 /// A subtree or a branch in that position has no character of its own,
-/// so the question does not arise and the answer is `false`.
-fn outer_is_left_right_host(tree : IdsNode) -> Bool {
-  match tree.children() {
-    [] => false
-    kids =>
+/// so the question does not arise and the enclosure reading stands.
+fn enclosure_class(tree : IdsNode) -> Structure {
+  let kids = tree.children()
+  let host = match kids {
+    [] => None
+    _ =>
       match kids[0] {
-        Leaf(h) => is_left_right_enclosure_host(h.to_char())
-        Component(c) => is_left_right_enclosure_host(c)
-        Branch(_, _) => false
+        Leaf(h) => Some(h.to_char())
+        Component(c) => Some(c)
+        Branch(_, _) => None
       }
+  }
+  match host {
+    Some(c) =>
+      if is_left_right_enclosure_host(c) {
+        LeftMiddleRight
+      } else if is_above_below_enclosure_host(c) && fill_is_real(kids) {
+        AboveBelow
+      } else {
+        FullSurround
+      }
+    None => FullSurround
   }
 }
 
@@ -89,18 +140,8 @@ pub fn classify(tree : IdsNode) -> Structure {
         AboveBelow => AboveBelow
         AboveMiddleBelow => AboveMiddleBelow
         // `⿴` has three readings in this corpus and only one is an
-        // enclosure. When the outer operand is itself left-right it is
-        // already using both horizontal slots, so what is written inside
-        // it is a middle component, not a wrapped one — the corpus wrote
-        // `⿴` because IDS has no "left-middle-right with a default
-        // middle" operator. See `enclosing_hosts.mbt` for which hosts
-        // qualify and why 衣 and 囗 do not.
-        Surround =>
-          if outer_is_left_right_host(tree) {
-            LeftMiddleRight
-          } else {
-            FullSurround
-          }
+        // enclosure. The host decides which: see `enclosure_class`.
+        Surround => enclosure_class(tree)
         SurroundFromAbove
         | SurroundFromBelow
         | SurroundFromLeft
@@ -424,13 +465,14 @@ pub fn is_single_unit_lexicographic(
   match tree.operator() {
     Some(op) =>
       if op.is_surrounding() {
-        // A `⿴` whose host is left-right is not an enclosure at all: it
-        // is the corpus's spelling of a left-middle-right character,
-        // because IDS has no operator for "two halves plus a bit in the
-        // middle". 班 `⿴玨𬼀` has a stroke 𬼀 inside, which the fill test
-        // below reads as "no real component" and calls 独体字 — right
-        // for an enclosure, wrong here. The host decides it first.
-        if op == Surround && outer_is_left_right_host(tree) {
+        // A `⿴` whose host is itself a compound is not an enclosure at
+        // all: it is the corpus's spelling of a left-middle-right or an
+        // above-below character, because IDS has no operator for either
+        // when the fill is small. 班 `⿴玨𬼀` has a stroke 𬼀 inside,
+        // which the fill test below reads as "no real component" and
+        // calls 独体字 — right for an enclosure, wrong here. The host
+        // decides it first.
+        if op == Surround && enclosure_class(tree) != FullSurround {
           return false
         }
         // A zero residual outranks everything here: it says the character
@@ -456,13 +498,7 @@ pub fn is_single_unit_lexicographic(
           // operand each is the shape doing the surrounding (边 达 巡 匠
           // 匣 廷 建 同 冈 凶 幽 国 回 园), so a known bracket counts as
           // real too.
-          let mut fill_is_real = false
-          for i in 1..<kids.length() {
-            if !only_stroke_material(kids[i]) {
-              fill_is_real = true
-            }
-          }
-          if !fill_is_real {
+          if !fill_is_real(kids) {
             return true
           }
           let mut bracket_is_stroke = true

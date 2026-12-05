@@ -24,6 +24,8 @@ pub fn code_point_label(Char) -> String
 
 pub fn ids_operator_of(Char) -> IdsOperator?
 
+pub fn is_above_below_enclosure_host(Char) -> Bool
+
 pub fn is_ideograph(Char) -> Bool
 
 pub fn is_ids_operator(Char) -> Bool

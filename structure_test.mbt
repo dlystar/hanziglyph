@@ -600,14 +600,69 @@ test "a non-left-right host leaves ⿴ as an enclosure" {
     let rec = index.get(c).unwrap()
     assert_eq(Show::to_string(rec.structure().unwrap()), "全包围结构")
   }
-  // And the generator must not have swept in 衣 (its own decomposition is
-  // `⿱亠𧘇`, above-below) or 西 (`⿱一𠁤`): 哀 衰 衷 keep whatever class
-  // their own shape deserves rather than becoming left-middle-right.
-  assert_true(!@hanziglyph.is_left_right_enclosure_host('衣'))
-  assert_true(!@hanziglyph.is_left_right_enclosure_host('西'))
+  // 囗 is not a left-right host and not an above-below one either, which
+  // is why it keeps the enclosure reading rather than being folded into
+  // one of the compound readings.
   assert_true(!@hanziglyph.is_left_right_enclosure_host('囗'))
-  for c in ['哀', '衰', '衷'] {
-    let rec = index.get(c).unwrap()
-    assert_true(Show::to_string(rec.structure().unwrap()) != "左中右结构")
+  assert_true(!@hanziglyph.is_above_below_enclosure_host('囗'))
+  // 衣 belongs to the other list, and the two must not overlap: a host
+  // that were on both would make the order of the two tests decide the
+  // answer.
+  assert_true(!@hanziglyph.is_left_right_enclosure_host('衣'))
+  assert_true(@hanziglyph.is_above_below_enclosure_host('衣'))
+}
+
+///|
+test "an above-below host turns ⿴ into above-below" {
+  // The vertical twin of the 班 rule. 衣 is `⿱亠𧘇`, so 哀 `⿴衣口`
+  // writes 口 where the two halves of 衣 meet: the corpus used `⿴`
+  // because IDS has no operator for "above-below with a default middle".
+  // Both classifiers used to call these 全包围结构 — 25 characters whose
+  // only fault was that ⿴ is the wrong operator for their shape.
+  let index = @hanziglyph.load_builtin()
+  let cases : Array[(Char, String)] = [
+    ('哀', "上下结构"),
+    ('衰', "上下结构"),
+    ('衷', "上下结构"),
+    ('亵', "上下结构"),
+    ('衮', "上下结构"),
+    ('裏', "上下结构"),
+    ('褒', "上下结构"),
+    ('袌', "上下结构"),
+    ('袤', "上下结构"),
+    ('裵', "上下结构"),
+    ('褢', "上下结构"),
+    ('褭', "上下结构"),
+    ('褱', "上下结构"),
+    ('襃', "上下结构"),
+  ]
+  for pair in cases {
+    let rec = index.get(pair.0).unwrap()
+    assert_eq(Show::to_string(rec.structure().unwrap()), pair.1)
+    // The geometric reading has to agree, same as for the 左中右 case:
+    // `geometric_structure` skips the 独体字 correction but still has to
+    // know that this ⿴ is not an enclosure.
+    assert_eq(Show::to_string(rec.geometric_structure().unwrap()), pair.1)
   }
+}
+
+///|
+test "a stroke fill keeps an above-below host out of it" {
+  // The condition that separates 哀 from 酉. 西 is `⿱一𠁤` and is listed
+  // as an above-below host, but 酉 `⿴西一` fills it with a stroke, which
+  // is the same shape as 丑 `⿼ユ十`: 西 cut by a line, not 西 split
+  // around a component. So the host's own split means nothing here and
+  // the character stays 独体字.
+  let index = @hanziglyph.load_builtin()
+  assert_true(@hanziglyph.is_above_below_enclosure_host('西'))
+  for c in ['酉', '甘', '丼', '叉'] {
+    let rec = index.get(c).unwrap()
+    assert_eq(Show::to_string(rec.structure().unwrap()), "独体字")
+  }
+  // And the geometric answer for 酉 has to match, or `geometric_structure`
+  // would claim a shape that `structure` then contradicts.
+  assert_eq(
+    Show::to_string(index.get('酉').unwrap().geometric_structure().unwrap()),
+    "全包围结构",
+  )
 }

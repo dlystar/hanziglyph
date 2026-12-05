@@ -10,44 +10,51 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **A `⿴` whose host is left-right is not an enclosure.** `⿴` normally
+- **A `⿴` whose host is a compound is not an enclosure.** `⿴` normally
   means "wraps the fill on all four sides" (国 `⿴囗玉`, 回 `⿴囗口`). The
-  corpus also borrows it for a shape IDS has no operator for: a host that
-  already fills both horizontal slots, with a third piece tucked into the
-  gap between them.
+  corpus also borrows it whenever the host is itself a compound with a
+  small piece tucked into it, because IDS has no operator for either of
+  those shapes:
 
-      班 `⿴玨𬼀`   玨 is `⿰王王`
-      衔 `⿴行钅`   行 is `⿰彳亍`
-      辨 `⿴辡𬼀`   辡 is `⿰辛辛`
-      弻 `⿴弜㐁`   弜 is `⿰弓弓`
+      班 `⿴玨𬼀`   玨 is `⿰王王`   -> 左中右
+      衔 `⿴行钅`   行 is `⿰彳亍`   -> 左中右
+      辨 `⿴辡𬼀`   辡 is `⿰辛辛`   -> 左中右
+      弻 `⿴弜㐁`   弜 is `⿰弓弓`   -> 左中右
+      哀 `⿴衣口`   衣 is `⿱亠𧘇`   -> 上下
 
   Both classifiers read the operator and got this wrong in opposite
   directions. `is_single_unit_lexicographic` saw a stroke in the middle
   (𬼀 钅 讠 纟) and called the character 独体字 — correct for an enclosure,
   but these are not enclosures. `classify` reported the geometry as
-  全包围结构. 班 衔 辨 辩 辫 were filed as 独体字; 瓣 辦 辧 辬 and the 行
-  group (術 衖 衒 衠 銜 鵆 衞 衟 …) as 全包围结构.
+  全包围结构. 班 衔 辨 辩 辫 were filed as 独体字; 瓣 辦 辧 辬, the 行
+  group (術 衖 衒 衠 銜 鵆 衞 衟 …) and the 衣 group (哀 衰 衷 裏 襃 …)
+  as 全包围结构.
 
-  The host settles it without looking at the fill. A character that is
-  itself left-right has no space left to wrap anything, so whatever is
-  written inside it must be a middle component. The set of such hosts in
-  the corpus is four characters — 行 辡 玨 弜 — and it comes from the data
-  rather than from a table of exceptions: `scripts/build_table.py` now
-  emits `enclosing_hosts.mbt` by collecting every `⿴` outer operand whose
-  own decomposition starts with `⿰`. A future upstream change that writes
-  another left-right host shows up as a diff in the generated file.
+  The host settles it, and the fill decides only whether the host's own
+  split is meant. A host that is left-right has no space left to wrap
+  anything, so whatever is inside sits between its two halves — that
+  reading holds even when the fill is a stroke, which is why 辨 辫 are
+  左中右结构. A host that is above-below works the same way *provided*
+  the fill is a real component; 衣's halves genuinely separate around 口
+  in 哀, but 西's do not separate around 一 in 酉, which stays 独体字
+  just like 丑 `⿼ユ十`.
 
-  Two neighbours are deliberately unaffected:
+  The hosts come from the data rather than from a table of exceptions:
+  `scripts/build_table.py` now emits `enclosing_hosts.mbt` by collecting
+  every `⿴` outer operand whose own decomposition starts with `⿰` or
+  `⿱` — four of the former (行 辡 玨 弜), two of the latter (衣 西). A
+  future upstream change that writes another host shows up as a diff in
+  the generated file.
 
-  - 囗 has no decomposition and is not left-right, so 国 园 回 固 囚 困 围
-    stay 全包围结构 — the case that would break if the rule read the
-    operator instead of the host.
-  - 衣 is `⿱亠𧘇` (above-below) and 西 is `⿱一𠁤`, so 哀 衰 衷 and the
-    rest of the 衣 group keep their own class.
+  囗 has no decomposition at all, so it is on neither list and 国 园 回
+  固 囚 困 围 keep the enclosure reading — the case that would break if
+  the rule read the operator instead of the host.
 
-  Consequence: 左中右结构 rises from 18 to 39, 全包围结构 falls from 106
-  to 90, 独体字 falls from 532 to 527. 21 characters change class; the
-  16 that leave 全包围结构 were already compounds, only the label was
+  Consequence: 左中右结构 rises from 18 to 39, 上下结构 from 4221 to
+  4245, 全包围结构 falls from 106 to 66, 独体字 falls from 532 to 527.
+  45 characters change class; the 40 that leave 全包围结构 were already
+  compounds, only the label was
+
   wrong.
 
 ## [0.4.0] - 2026-12-04

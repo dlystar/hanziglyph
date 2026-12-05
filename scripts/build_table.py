@@ -232,33 +232,37 @@ def collect_stroke_glyphs(path):
     return strokes
 
 
-def collect_left_right_enclosure_hosts(rows):
-    """Return the outer operands of `⿴` that are themselves left-right.
+def collect_enclosure_hosts(rows):
+    """Return the `⿴` outer operands that are themselves compounds.
 
     `⿴` normally means "X wraps Y on all four sides" (国 `⿴囗玉`). The
-    corpus also borrows it for a third reading, one it has no operator
-    for: a left-right host with a small part tucked into the middle.
+    corpus also borrows it whenever the host is a compound with a piece
+    tucked into it, because IDS has no operator for either of those
+    shapes:
 
         班 `⿴玨𬼀`   玨 is `⿰王王`   -> left-middle-right
-        衔 `⿴行钅`   行 is `⿰彳亍`   -> left-middle-right
-        辨 `⿴辡𬼀`   辡 is `⿰辛辛`   -> left-middle-right
+        哀 `⿴衣口`   衣 is `⿱亠𧘇`   -> above-below
 
-    The reading is decidable from the host alone: a host that is itself
-    left-right already fills both horizontal slots, so anything written
-    inside it can only sit in the gap between them. That distinguishes
-    these from 哀 `⿴衣口` (衣 is `⿱亠𧘇`, so 口 sits *under* it) and from
-    the true enclosures in `囗`, which are not left-right at all.
+    The reading is decided by the host, not the fill: a host that is
+    itself left-right has already filled both horizontal slots, so what
+    is inside sits *between* them; a host that is above-below has already
+    filled top and bottom, so what is inside sits *between those*. Either
+    way the host cannot be wrapping anything, which is exactly why `囗`
+    — which has no decomposition and is therefore neither — keeps the
+    enclosure reading.
 
-    Returning the whole set rather than the four characters that need it
-    today keeps the rule honest: it is a property of the decomposition,
-    not a list of exceptions, so a future upstream change that writes
-    another left-right host shows up as a diff here.
-    `rows` holds packed table lines (`char \t strokes \t radical \t ids`),
+    The returned mapping is host -> the host's own leading operator
+    (`⿰`, `⿱`). Returning every compound host rather than the ones that
+    are misclassified today keeps the rule honest: it is a property of
+    the decomposition, so a future upstream change that writes a new host
+    shows up as a diff here instead of as a silent misfiling.
+
+    `rows` holds packed table lines (`char \\t strokes \\t radical \\t ids`),
     so each one is split before the IDS field can be read.
     """
     parsed = [row.split("\t") for row in rows]
     decomposition = {f[0]: f[3] for f in parsed if len(f) == 4 and f[3] != "-"}
-    hosts = set()
+    hosts = {}
     for fields in parsed:
         if len(fields) != 4:
             continue
@@ -267,8 +271,10 @@ def collect_left_right_enclosure_hosts(rows):
             continue
         host = ids[1]
         host_ids = decomposition.get(host, "")
-        if host_ids.startswith("⿰"):
-            hosts.add(ord(host))
+        # Only `⿰` and `⿱` have a reading that says where the fill goes.
+        # `⿻` (井 `⿻廾一`) means the pieces interlock and does not.
+        if host_ids[:1] in ("⿰", "⿱"):
+            hosts[ord(host)] = host_ids[0]
     return hosts
 
 
@@ -358,31 +364,46 @@ def write_stroke_glyphs(codes, out_path):
         handle.write(content)
 
 
-def write_left_right_enclosure_hosts(codes, out_path):
-    """Emit the left-right `⿴` hosts as a MoonBit source file.
+def write_enclosure_hosts(hosts, out_path):
+    """Emit the compound `⿴` hosts as a MoonBit source file.
 
     Same reasoning as `write_stroke_glyphs`: this is data about how the
     corpus spells things, so it belongs in a generated file that moves
     with the corpus rather than in a hand-written match arm.
     """
-    items = "".join("  '\\u{{{:X}}}',\n".format(code) for code in sorted(codes))
+    left_right = sorted(code for code, op in hosts.items() if op == "⿰")
+    above_below = sorted(code for code, op in hosts.items() if op == "⿱")
+
+    def block(codes):
+        return "".join("  '\\u{{{:X}}}',\n".format(code) for code in codes)
+
     content = (
         "// GENERATED FILE - do not edit by hand.\n"
         "//\n"
         "// Produced by `scripts/build_table.py` from ids_lv2.txt.\n"
         "//\n"
-        "// Outer operands of `⿴` that are themselves left-right characters.\n"
-        "// The corpus uses `⿴` for three different shapes and only one of\n"
-        "// them is an enclosure, which is why the operator alone cannot\n"
-        "// decide the class.\n"
+        "// Outer operands of `⿴` that are themselves compounds. The corpus\n"
+        "// uses `⿴` for three different shapes and only one of them is an\n"
+        "// enclosure, which is why the operator alone cannot decide the\n"
+        "// class.\n"
         "\n"
         "///|\n"
         "/// Left-right characters the corpus uses as a `⿴` outer operand.\n"
         "///\n"
-        "/// 行 `⿰彳亍`, 辡 `⿰辛辛`, 玨 `⿰王王`, 弜 `⿰弓弓`. Nothing else\n"
-        "/// in the corpus is both: 衣 is `⿱亠𧘇` and 囗 has no decomposition\n"
-        "/// at all, so neither is listed.\n"
-        "let left_right_enclosure_hosts : Array[Char] = [\n" + items + "]\n"
+        "/// 行 `⿰彳亍`, 辡 `⿰辛辛`, 玨 `⿰王王`, 弜 `⿰弓弓`. A host that\n"
+        "/// already fills both horizontal slots cannot be wrapping anything,\n"
+        "/// so the fill sits between them: 班 `⿴玨𬼀` is 左中右结构.\n"
+        "let left_right_enclosure_hosts : Array[Char] = [\n" + block(left_right) + "]\n"
+        "\n"
+        "///|\n"
+        "/// Above-below characters the corpus uses as a `⿴` outer operand.\n"
+        "///\n"
+        "/// 衣 `⿱亠𧘇` and 西 `⿱一𠁤`. Being listed here says only that the\n"
+        "/// two halves could enclose something, not that they do: 哀 `⿴衣口`\n"
+        "/// puts a real 口 between them and is 上下结构, while 酉 `⿴西一`\n"
+        "/// puts a stroke there and stays 独体字. `enclosure_class` asks\n"
+        "/// `fill_is_real` before trusting this list.\n"
+        "let above_below_enclosure_hosts : Array[Char] = [\n" + block(above_below) + "]\n"
         "\n"
         "///|\n"
         "/// Whether `c` fills both horizontal slots on its own.\n"
@@ -392,6 +413,16 @@ def write_left_right_enclosure_hosts(codes, out_path):
         "/// so whatever is written inside it is a middle component.\n"
         "pub fn is_left_right_enclosure_host(c : Char) -> Bool {\n"
         "  left_right_enclosure_hosts.contains(c)\n"
+        "}\n"
+        "\n"
+        "///|\n"
+        "/// Whether `c` fills top and bottom on its own.\n"
+        "///\n"
+        "/// The vertical counterpart of `is_left_right_enclosure_host`: such\n"
+        "/// a host cannot wrap anything either, so the fill sits between its\n"
+        "/// two halves rather than inside a box.\n"
+        "pub fn is_above_below_enclosure_host(c : Char) -> Bool {\n"
+        "  above_below_enclosure_hosts.contains(c)\n"
         "}\n"
     )
     with io.open(out_path, "w", encoding="utf-8") as handle:
@@ -477,9 +508,9 @@ let raw_rows : Array[String] = [
     )
     write_stroke_glyphs(stroke_glyphs, os.path.join(os.path.dirname(out_path), "stroke_glyphs.mbt"))
 
-    left_right_hosts = collect_left_right_enclosure_hosts(rows)
-    write_left_right_enclosure_hosts(
-        left_right_hosts, os.path.join(os.path.dirname(out_path), "enclosing_hosts.mbt")
+    enclosure_hosts = collect_enclosure_hosts(rows)
+    write_enclosure_hosts(
+        enclosure_hosts, os.path.join(os.path.dirname(out_path), "enclosing_hosts.mbt")
     )
 
     print("rows written        : {}".format(len(rows)))
@@ -488,7 +519,7 @@ let raw_rows : Array[String] = [
     print("skipped, no radical : {}".format(skipped_no_radical))
     print("skipped, odd IDS    : {}".format(skipped_ids))
     print("stroke glyphs       : {}".format(len(stroke_glyphs)))
-    print("left-right hosts    : {}".format(len(left_right_hosts)))
+    print("enclosure hosts     : {}".format(len(enclosure_hosts)))
     print("output              : {}".format(out_path))
 
 

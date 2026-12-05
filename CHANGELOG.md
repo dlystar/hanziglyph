@@ -6,6 +6,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-05
+
+### Fixed
+
+- **The IDS acceptance table pointed at fonts that cannot render it.**
+  The character column is decorative next to the code point, but a column
+  of empty boxes reads as a broken table rather than a reference. On a
+  stock macOS only Hiragino Sans GB covers all sixteen code points;
+  Songti SC, Arial Unicode MS and the system UI fonts cover none. The note
+  above the table now names the font and states what each covers. The four
+  characters added in Unicode 4.1 (U+2FFC–U+2FFF) render as a box with a
+  diagonal — Hiragino's design for a character it has, not a fallback for
+  one it lacks, which is what they had been mistaken for.
+
 ## [0.5.2] - 2026-12-05
 
 ### Fixed
